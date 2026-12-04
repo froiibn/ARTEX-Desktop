@@ -220,6 +220,14 @@ pub fn scoped_coverage(s: &Snapshot, task: &str) -> Result<(BTreeSet<String>, BT
             }
         }
     }
+    if let Some(context) = crate::project_targets::task_context(s, task) {
+        // A native target is the admitted denominator. Legacy scope rows and
+        // discoveries remain evidence, not authority to expand that target.
+        target = s.records("assets").into_iter()
+            .filter(|a| crate::project_targets::asset_within_scope(&a.data, &context.data["scope_snapshot"]))
+            .map(|a| a.header.id.clone()).collect();
+        tested.retain(|id| target.contains(id));
+    }
     Ok((target, tested))
 }
 pub fn scope_asset_ids(s: &Snapshot, scope: &str) -> BTreeSet<String> {

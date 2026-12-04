@@ -113,6 +113,7 @@ impl Router {
             {
                 continue;
             }
+            if let Some(ctx)=artex_domain::project_targets::run_context(&s,run) {if admission["batch_id"]!=ctx.data["batch_id"] {continue;}}
             for attachment in admission["attachments"].as_array().into_iter().flatten() {
                 if let Some(path) = attachment_path(attachment) {
                     paths.insert(path.to_owned());
@@ -522,7 +523,8 @@ impl Router {
             input["network_config"] = if name == "web_search" {
                 self.search_network_config(None)?
             } else {
-                json!({"proxy":setting("global_proxy")})
+                let run=record(&s,"agent_runs",rid)?;
+                json!({"proxy":setting("global_proxy"),"project_scope":artex_domain::project_targets::run_context(&s,run).map(|c|c.data["scope_snapshot"].clone())})
             };
         }
         if name == "ExecuteExtraTool" {

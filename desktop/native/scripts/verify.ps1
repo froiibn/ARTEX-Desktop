@@ -2,6 +2,11 @@ param([switch]$FullRegression, [string]$SharedRegressionReport, [string]$Softwar
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 Set-Location -LiteralPath $repoRoot
+
+# The renderer inventory belongs to the committed model, not a stale script count.
+$expectedSections = @(& python (Join-Path $PSScriptRoot 'native_sections.py') --repo $repoRoot | ConvertFrom-Json)
+if ($LASTEXITCODE -ne 0 -or $expectedSections.Count -eq 0) { throw 'Native screen inventory unavailable' }
+
 $env:CARGO_TARGET_DIR = Join-Path $repoRoot 'desktop/target'
 $runId = [guid]::NewGuid().ToString('N')
 $resultRoot = Join-Path $repoRoot "desktop/native/test-results/$runId"
@@ -205,8 +210,9 @@ while (-not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {
 if (-not $process.HasExited) { throw "Native GUI did not exit normally; pid $($process.Id) retained for inspection" }
 $windowExit = Read-ExitCode $process 'window'
 if ($windowExit -ne 0) { throw "Native GUI failed: exit $windowExit" }
-$window = Get-Content -LiteralPath (Join-Path $profile 'native-window-smoke.json') -Raw | ConvertFrom-Json
-if (-not $window.orderly_shutdown -or -not $window.screenshot_received -or $window.error -or $window.rendered_sections.Count -ne 23) { throw 'Native window proof incomplete' }
+# Labels are UTF-8 in the native JSON even under Windows PowerShell's ANSI default.
+$window = Get-Content -LiteralPath (Join-Path $profile 'native-window-smoke.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not $window.orderly_shutdown -or -not $window.screenshot_received -or $window.error -or ($window.rendered_sections.Count -ne $expectedSections.Count -or (($window.rendered_sections -join [char]31) -cne ($expectedSections -join [char]31)))) { throw 'Native window proof incomplete' }
 if ($window.smoke_hold_handshake.requested -ne $true -or $window.smoke_hold_handshake.released -ne $true) { throw 'Native window did not retain confirmed smoke hold/release evidence' }
 if ($window.window_chrome.integrated_titlebar -ne $true -or $window.window_chrome.requested_native_decorations -ne $false -or $window.window_chrome.close_uses_application_lifecycle -ne $true) { throw 'Custom window frame configuration incomplete' }
 $received = @($window.received_launch_requests | Where-Object { $_.read_only -eq $true -and $_.workspace -and ([System.IO.Path]::GetFullPath($_.workspace) -replace '^\\\\\?\\','') -eq [System.IO.Path]::GetFullPath($workspace) })

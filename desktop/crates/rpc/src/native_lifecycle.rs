@@ -267,9 +267,7 @@ impl Router {
                     .records("agent_runs")
                     .into_iter()
                     .filter(|r| {
-                        r.data["conversation_id"]
-                            .as_str()
-                            .is_some_and(|id| successful.contains(id))
+                        successful.iter().any(|id| artex_core::project::conversation_owns_run(&s, r, id))
                     })
                     .map(|r| r.header.id.clone())
                     .collect::<Vec<_>>();
@@ -517,6 +515,7 @@ impl Router {
                     artex_core::Change::Delete { collection, id } if collection == "tasks" => {
                         Some(id.clone())
                     }
+                    artex_core::Change::Put {collection,id,data} if collection=="tasks" && data["paused"]==true && artex_domain::project_targets::task_context(&s,id).is_some()=>Some(id.clone()),
                     _ => None,
                 })
                 .collect(),
@@ -532,6 +531,11 @@ impl Router {
                 pending.tasks.push(task.into());
             }
         }
+        // Grouped project controls pause the same scheduler roots as a task
+        // stop. Fence their clocks during asynchronous cleanup so bookkeeping
+        // ticks cannot invalidate the admitted CAS; final fractions are charged
+        // by externalize_batch when the pause is committed.
+        for task in r.params["task_ids"].as_array().into_iter().flatten().filter_map(Value::as_str){if !pending.tasks.iter().any(|id|id==task){pending.tasks.push(task.into());}}
         self.deleting_tasks.extend(pending.tasks.iter().cloned());
         self.lifecycle.pending.insert(r.id.clone(), pending);
         let w = s.workspace_id.clone();
@@ -558,6 +562,11 @@ impl Router {
     ) -> Result<NativeDispatch> {
         let s = self.snapshot()?;
         let (runs, params) = match target {
+            RunControlTarget::Runs { run_ids, intent } => {
+                for id in &run_ids {record(&s,"agent_runs",id)?;}
+                let tasks=artex_domain::project_targets::pausable_tasks(&s,&run_ids);
+                (run_ids.clone(),json!({"project_intent":intent,"run_ids":run_ids,"task_ids":tasks,"force":action==RunControlAction::ForceStop}))
+            },
             RunControlTarget::Run { run_id } => {
                 record(&s, "agent_runs", &run_id)?;
                 (
@@ -590,8 +599,10 @@ impl Router {
             &user_context(&self.engine_epoch),
             &runs,
         )?;
+        let project_edit=r.params.get("project_intent").and_then(|v|serde_json::from_value::<artex_core::project::Mutation>(v.clone()).ok()).filter(|action|matches!(action,artex_core::project::Mutation::SetScope{..}|artex_core::project::Mutation::SetInclusion{..}|artex_core::project::Mutation::ArchiveTarget{..}));
+        if let Some(action)=&project_edit{let edit=artex_domain::project_targets::plan(action,&s,&user_context(&self.engine_epoch))?;batch.changes.extend(edit.changes);batch.expected.extend(edit.expected);batch.expected.sort_by(|a,b|(&a.collection,&a.id).cmp(&(&b.collection,&b.id)));batch.expected.dedup_by(|a,b|a.collection==b.collection&&a.id==b.id);}
         batch.result = json!({"accepted":true,"results":runs.iter().map(|id|json!({"id":id,"ok":true})).collect::<Vec<_>>(),"succeeded":runs.len(),"failed":0,"secure_erase":false});
-        if let Some(id) = r.params["task_id"].as_str() {
+        for id in r.params["task_id"].as_str().into_iter().chain(r.params["task_ids"].as_array().into_iter().flatten().filter_map(Value::as_str)) {
             let row = record(&s, "tasks", id)?;
             let mut data = row.data.clone();
             data["paused"] = json!(true);
@@ -617,13 +628,15 @@ impl Router {
                     data,
                 });
             }
+            for delivery in s.records("agent_deliveries").into_iter().filter(|d|d.data["state"]=="pending"&&artex_domain::project_targets::delivery_task(&s,d)==Some(id)){let mut data=delivery.data.clone();data["state"]=json!("cancelled");data["claim_deadline"]=Value::Null;data["completed_at"]=json!(artex_core::now());batch.changes.push(artex_core::Change::Put{collection:"agent_deliveries".into(),id:delivery.header.id.clone(),data});}
             original_expected(&s, &mut batch)?;
         }
+        if let Some(action)=&project_edit{let target=match action{artex_core::project::Mutation::SetScope{target_id,..}|artex_core::project::Mutation::SetInclusion{target_id,..}|artex_core::project::Mutation::ArchiveTarget{target_id,..}=>target_id,_=>unreachable!()};batch.result["target_id"]=json!(target);}
         let value = self.lifecycle_admit(
             &r,
             batch,
             runs,
-            false,
+            project_edit.is_some(),
             vec![],
             action == RunControlAction::ForceStop,
         )?;
@@ -1019,9 +1032,7 @@ impl Router {
                 .records("agent_runs")
                 .into_iter()
                 .filter(|v| {
-                    v.data["conversation_id"]
-                        .as_str()
-                        .is_some_and(|id| ids.iter().any(|i| i == id))
+                    ids.iter().any(|id| artex_core::project::conversation_owns_run(&s, v, id))
                 })
                 .map(|v| v.header.id.clone())
                 .collect();
@@ -1067,7 +1078,7 @@ impl Router {
                 MonitorTarget::Run { run_id } => run.header.id == *run_id,
                 MonitorTarget::Task { task_id } => run.data["task_id"] == *task_id,
                 MonitorTarget::Conversation { conversation_id } => {
-                    run.data["conversation_id"] == *conversation_id
+                    artex_core::project::conversation_owns_run(&s, run, conversation_id)
                 }
             })
             .collect::<Vec<_>>();

@@ -225,3 +225,54 @@ This is a short-report scenario, not large-page/export-failure, actual-provider,
 operating-website, OS-dialog or physical macOS/Arch acceptance. Failed fixture and
 non-CI parallel runs remain separate from passing evidence. The CI serial
 regression/build outcome is recorded in the [latest acceptance record](../../docs/e2e-feature-verification.md).
+
+
+## 2026-12-03 explicit agent run limit semantics
+
+The user-defined `run_seconds = 0` now means no aggregate deadline on ordinary
+agent runs, represented by the existing nullable `agent_runs.deadline_at`.
+Chat, task chat, scheduled roles, trigger/message activation, retest conversations
+and paused-worker continuation share one domain deadline policy. Positive limits
+and missing-field schema defaults are preserved. Existing captured deadlines are
+not rewritten when settings change. Task budgets, individual provider/tool/message
+limits, explicit cancellation and bounded timeout settlement remain separate.
+See [scope and verification](../../docs/agent-run-limits-20261203.md).
+
+
+## 2026-12-03 LLM setup simplification
+
+LLM profiles now have a dedicated native editor with provider/key/model as its
+basic inputs and preserved advanced settings. Draft probes reuse the pure domain
+save planner without committing, and successful setup can save/select the default
+in one CAS transaction. Saved-only probe/activation remain in advanced actions.
+The optional nonce-bound tool response check never invokes a host tool. Settings
+and existing SecretRefs remain common across workspaces. See the
+[flow, contract extensions and evidence](../../docs/llm-settings-redesign-20261203.md).
+
+
+## 2026-12-03 대화 폭·스크롤 배치
+
+사용자의 명시적 UI 개선에 따라 860 폭의 전체 대화 wrapper를 제거하고 메인 패널 전체 폭의 스크롤 viewport 안에 최대 1,040 논리 픽셀 중앙 메시지 열을 배치한다. 헤더·입력창·생성 폼도 같은 중앙선을 사용하며 작은 창에서는 가용 폭에 맞춘다. 외곽 여백의 휠 입력, 패널 끝 스크롤바와 입력창 고정을 확인한다. 전송·조회·질문·첨부·저장 의미는 유지하며 [검증 기록](../../docs/chat-layout-20261203.md)을 따른다.
+
+
+## 2026-12-04 발견 보고서 Markdown 보기
+
+사용자의 명시적 표시 개선에 따라 발견 report를 네이티브 Markdown으로 렌더링하고 접힌 원문 보기·복사를 제공한다. 인라인과 Blob의 저장 형식, 조회·내보내기 의미는 유지한다. 새로운 원격 이미지/HTML 실행 경로를 만들지 않으며 [검증 기록](../../docs/markdown-reports-20261204.md)을 따른다.
+
+
+## 2026-12-04 프로젝트·대상 모델 전환 설계 (미구현)
+
+사용자는 프로젝트 아래 분석 대상(도메인/IP)과 대화를 병렬로 관리하고 대상별 발견 사항·버전 보고서를 구성하도록 합의했으며 기존 테스트 자료 이전을 요구하지 않았다. [상세 설계](../../docs/project-target-design-20261204.md)와 [81개 계획 대응](../../docs/project-target-tool-scope-20261204.csv)을 후속 구현 기준으로 둔다. 기존 단위와의 차이는 명시적 변경으로 평가하되 실제 결과·권한·원본 보존·공통 설정·실행 정리 의미를 잃는 것은 허용하지 않는다. 이번에는 문서만 수정했고 신규 계약/코드/데이터 초기화나 수락 통과를 주장하지 않는다.
+
+
+## 2026-12-04 프로젝트·분석 대상 구현
+
+프로젝트 아래 분석 대상(도메인·IP)과 대화를 병렬로 관리하고 대상별 발견 사항·관측·불변 보고서를 사용한다. 새 프로젝트만 format 3 / project_model_version 1이며 공통 설정 Store와 키 참조는 기존 형식으로 유지한다. 기존 테스트 프로젝트의 자동 이전은 하지 않는다. [현재 구현·검증 범위](../../docs/project-target-implementation-20261204.md)와 PT01–PT28 수락표를 따른다. 과거 수락 기록을 새 모델의 전체 수락으로 승격하지 않는다.
+
+## Native project tool follow-up — 2026-12-04
+
+The project/target tool verification is tracked separately in `docs/project-tools-e2e-20261204.md` and its per-tool JSON ledger. It uses actual native composer admission, model-requested tool execution, SQLite persistence, visible result disclosure and read-only reopen. Local protocol fixtures supply requests, never successful tool results.
+
+Target-wide `list_findings` does not replace explicit task/source-graph selectors. Native finding detail preserves `{by,poc}` while projecting the selected task target's evidence, report, versions and traffic counts. Mutation overrides must stay within the admitted target/batch/conversation/scope; ordinary discussion cannot acquire analysis authority through a supplied task ID. Root intents use the existing worker claim scheduler only under a current active native admission. These changes preserve the frozen tool inputs and legacy workspace behavior.
+
+See the follow-up report for actual passing logs, defects, build hash and limitations. Windows isolated execution does not qualify physical macOS/Arch or arbitrary external installations, user MCP servers and live model reasoning.

@@ -323,6 +323,13 @@ impl Router {
                         .and_then(|r| r.data["task_id"].as_str())
                 });
                 let task_record = task.and_then(|id| s.get("tasks", id));
+                // Project activations may merge events only within the first
+                // delivery's immutable target/batch. A recipient is not a
+                // license to combine scopes from unrelated analyses.
+                if let Some(first)=candidates.first().and_then(|f:&artex_domain::trigger_merge::Fire|f.task_id.as_deref()).and_then(|id|artex_domain::project_targets::task_context(&s,id)) {
+                    if task.and_then(|id|artex_domain::project_targets::task_context(&s,id)).is_none_or(|ctx|ctx.data["target_id"]!=first.data["target_id"]||ctx.data["batch_id"]!=first.data["batch_id"]){continue;}
+                } else if !candidates.is_empty()&&task.and_then(|id|artex_domain::project_targets::task_context(&s,id)).is_some(){continue;}
+
                 if task.is_some()
                     && task_record.is_none_or(|t| {
                         !t.data["deleted_at"].is_null()
@@ -371,9 +378,13 @@ impl Router {
                 &json!({"delivery_ids":group.iter().map(|f|&f.delivery_id).collect::<Vec<_>>()}),
             );
             let cid=p.insert("conversations","conversation",json!({"agent_key":agent.data["key"],"title":format!("{} activation · {} events",text(&agent.data,"name"),group.len())}))?;
-            // Trigger conversations are independent of task worker/main runs. Task context is in the immutable input.
-            let mut data = self.new_run_data(agent, None, None);
+            // Legacy triggers retain their independent task-less conversation.
+            // Project triggers inherit server-resolved task context, not any
+            // target claimed inside the message payload.
+            let inherited=group.first().and_then(|f|f.task_id.as_deref()).filter(|task|artex_domain::project_targets::task_context(&s,task).is_some());
+            let mut data = self.new_run_data(agent, inherited, None)?;
             data["conversation_id"] = json!(cid);
+            if let Some(ctx)=inherited.and_then(|id|artex_domain::project_targets::task_context(&s,id)){let mut conv=p.data("conversations",&cid)?;conv["project_target_defaults"]=json!([ctx.data["target_id"]]);p.put("conversations",&cid,conv);}
             let rid = p.insert("agent_runs", "run", data)?;
             for fire in &group {
                 let d = record(&s, "agent_deliveries", &fire.delivery_id)?;
@@ -720,6 +731,24 @@ mod tests {
         (dir, r, rid, b, task)
     }
     #[test]
+    fn agent_run_zero_and_positive_limits_cover_trigger_activation() {
+        for seconds in [0,37] {
+            let (_dir,mut router,_sender,receiver,task)=fixture();
+            let s=router.snapshot().unwrap();let mut p=Planner::new(&s,"fixture.trigger.limit",&json!({}));
+            let mut data=s.get("agents",&receiver).unwrap().data.clone();data["run_seconds"]=json!(seconds);p.put("agents",&receiver,data);
+            p.insert("agent_triggers","trigger",json!({"agent_key":"receiver","enabled":true,"on_task_create":true})).unwrap();
+            let c=Context{actor:Actor{kind:"engine".into(),agent_id:None,run_id:None,engine_epoch:router.engine_epoch.clone()},task_id:Some(task.clone()),intent_id:None,conversation_id:None};
+            artex_domain::conversation::push_event(&mut p.batch,&s,&c,"TaskCreated","tasks",&task).unwrap();
+            router.internal_commit(p.done(json!({}))).unwrap();
+            let before=Utc::now();router.schedule_activations().unwrap();let after=Utc::now();
+            let s=router.snapshot().unwrap();let runs=s.records("agent_runs").into_iter().filter(|r|r.data["agent_id"]==receiver).collect::<Vec<_>>();assert_eq!(runs.len(),1);
+            if seconds==0 {assert!(runs[0].data["deadline_at"].is_null());} else {
+                let deadline=chrono::DateTime::parse_from_rfc3339(runs[0].data["deadline_at"].as_str().unwrap()).unwrap();
+                assert!(deadline>=before+Duration::seconds(seconds)-Duration::milliseconds(1)&&deadline<=after+Duration::seconds(seconds));
+            }
+        }
+    }
+    #[test]
     fn paused_task_deliveries_wait_for_resume_even_after_automation_is_admitted() {
         let (_dir, mut router, _sender, receiver, task) = fixture();
         router.native_mode = true;
@@ -786,7 +815,18 @@ mod tests {
 
     #[test]
     fn request_reply_roundtrip_injects_readonly_refs_and_preserves_independent_receiver_scope() {
+        request_reply_run_limit(1200);
+    }
+    #[test]
+    fn agent_run_zero_request_receiver_preserves_message_deadline_and_scope() {
+        request_reply_run_limit(0);
+    }
+    fn request_reply_run_limit(seconds:i64) {
         let (_dir, mut router, sender, receiver, task) = fixture();
+        let s = router.snapshot().unwrap();
+        let mut p=Planner::new(&s,"fixture.receiver.limit",&json!({}));
+        let mut data=s.get("agents",&receiver).unwrap().data.clone();data["run_seconds"]=json!(seconds);
+        p.put("agents",&receiver,data);router.internal_commit(p.done(json!({}))).unwrap();
         let s = router.snapshot().unwrap();
         let context = artex_agent::context_for_run(&s, &sender, &router.engine_epoch).unwrap();
         let id = new_id("message");
@@ -814,6 +854,8 @@ mod tests {
             .unwrap()
             .to_owned();
         let receiving = s.get("agent_runs", &run).unwrap();
+        assert_eq!(receiving.data["deadline_at"].is_null(),seconds==0);
+        assert!(s.get("conversation_requests",&id).unwrap().data["deadline_at"].is_string(),"Message deadline is independent of the receiver run limit");
         assert!(receiving.data["task_id"].is_null());
         let cid = receiving.data["conversation_id"]
             .as_str()

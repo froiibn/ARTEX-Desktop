@@ -222,6 +222,23 @@ fn finding(r: &Record, s: &Snapshot, task: &str) -> Value {
     }
     mark(d, s, task, r)
 }
+fn native_finding_link<'a>(s: &'a Snapshot, task: &str, node: &str) -> Option<&'a Record> {
+    let context = crate::project_targets::task_context(s, task)?;
+    let finding = s.records("findings").into_iter().find(|f| f.data["node_id"] == node)?;
+    s.records("finding_targets").into_iter().find(|link|
+        link.data["finding_id"] == finding.header.id && link.data["target_id"] == context.data["target_id"])
+}
+fn apply_target_finding(view: &mut Value, link: &Record, s: &Snapshot) {
+    // Canonical identity is shared. Disposition, versions and traffic counts
+    // belong to this association, not to every target of that identity.
+    for field in ["severity", "status", "evidence_version", "report_evidence_version", "target_id"] {
+        view[field] = link.data[field].clone();
+    }
+    view["finding_target_link_id"] = json!(link.header.id);
+    view["traffic_count"] = json!(s.records("finding_traffic_bindings").iter()
+        .filter(|binding| binding.data["finding_id"] == link.data["finding_id"]
+            && binding.data["target_id"] == link.data["target_id"]).count());
+}
 fn full_node(r: &Record, s: &Snapshot, task: &str, reader: &BlobReader) -> Result<Value> {
     let mut d = json!({"id":r.header.id,"kind":r.data["kind"],"payload":plain(&r.data["payload"],reader)?,"priority":r.data["priority"],"state":r.data["state"],"created_at":r.header.created_at});
     for k in ["origin", "owner", "blocked_reason", "delete_reason"] {
@@ -244,6 +261,22 @@ fn full_node(r: &Record, s: &Snapshot, task: &str, reader: &BlobReader) -> Resul
             if !f[k].is_null() {
                 d[k] = f[k].clone();
             }
+        }
+        if let Some(link) = native_finding_link(s, task, &r.header.id) {
+            apply_target_finding(&mut d, link, s);
+            let evidence = plain(&link.data["evidence"], reader)?;
+            let same_origin = s.get("findings", text(&link.data, "finding_id"))
+                .and_then(|finding| finding.data["task_id"].as_str())
+                .and_then(|task| crate::project_targets::task_context(s, task))
+                .is_some_and(|context| context.data["target_id"] == link.data["target_id"])
+                && d["payload"]["evidence"]["poc"] == evidence;
+            // Preserve the original by/poc shape. An explicit association of
+            // another target's finding cannot attribute its new PoC to that
+            // canonical reporter; origin/source_task_id still preserve lineage.
+            let by = if same_origin { d["payload"]["evidence"]["by"].clone() } else { json!("") };
+            d["payload"]["evidence"] = json!({"by":by,"poc":evidence});
+            d["payload"]["severity"] = link.data["severity"].clone();
+            d["report"] = plain(&link.data["report"], reader)?;
         }
     }
     Ok(mark(d, s, task, r))
@@ -376,6 +409,22 @@ pub fn query(m: &str, p: &Value, s: &Snapshot, c: &Context, reader: &BlobReader)
             json!({"profiles":ordered(s.records("llm_profiles"),false).iter().map(|r|json!({"id":r.header.id,"name":r.data["name"],"model":r.data["model"],"format":r.data["format"],"is_active":r.data["is_default"]})).collect::<Vec<_>>()}),
         );
     }
+    if m == "list_findings" {
+        if let Some(task) = c.task_id.as_deref() {
+            if let Some(context) = crate::project_targets::task_context(s, task) {
+                let rows = s.records("finding_targets").into_iter()
+                    .filter(|link| link.data["target_id"] == context.data["target_id"])
+                    .filter_map(|link| s.get("findings", text(&link.data, "finding_id"))
+                        .and_then(|f| f.data["node_id"].as_str().and_then(|id| s.get("exploration_nodes", id)))
+                        .map(|node| { let mut view = finding(node, s, task); apply_target_finding(&mut view, link, s); view }))
+                    .collect::<Vec<_>>();
+                return Ok(json!(rows));
+            }
+        }
+    }
+    // Explicit task tools retain their selector. Target aggregation above is
+    // the no-argument native view, never a substitute for a requested task.
+    if m == "list_task_findings" { record(s, "tasks", required(p, "task_id")?)?; }
     if m == "list_tasks" {
         let rows = ordered(
             s.records("tasks")
@@ -449,13 +498,19 @@ pub fn query(m: &str, p: &Value, s: &Snapshot, c: &Context, reader: &BlobReader)
                 s.records("exploration_nodes")
                     .into_iter()
                     .filter(|n| n.data["kind"] == "finding"
-                        && visible.contains(text(&n.data, "exploration_id")))
+                        && visible.contains(text(&n.data, "exploration_id"))
+                        && (crate::project_targets::task_context(s, task).is_none()
+                            || native_finding_link(s, task, &n.header.id).is_some()))
                     .collect(),
                 true
             )
             .iter()
             .take(500)
-            .map(|n| finding(n, s, task))
+            .map(|n| {
+                let mut view = finding(n, s, task);
+                if let Some(link) = native_finding_link(s, task, &n.header.id) { apply_target_finding(&mut view, link, s); }
+                view
+            })
             .collect::<Vec<_>>()
         )),
         "list_goals" => Ok(Value::Array(
@@ -477,7 +532,12 @@ pub fn query(m: &str, p: &Value, s: &Snapshot, c: &Context, reader: &BlobReader)
                 .or(p["id"].as_str())
                 .or(p["digest_id"].as_str())
                 .ok_or_else(|| Error::new("INVALID_PARAMS", "Node ID is required"))?;
-            let n = visible_node(s, task, id)?;
+            // Only the implicit target view may follow a peer task's finding
+            // association. Explicit task selectors still require graph visibility.
+            let associated = if m == "node_detail" && native_finding_link(s, task, id).is_some() {
+                s.get("exploration_nodes", id)
+            } else { None };
+            let n = if let Some(node)=associated{node}else{visible_node(s, task, id)?};
             if m != "expand_digest" {
                 return full_node(n, s, task, reader);
             }

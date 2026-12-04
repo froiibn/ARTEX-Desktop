@@ -2716,5 +2716,25 @@
   ],
   "source": "ui-dtos.v1.json",
   "wire_definitions": "rpc.v1.schema.json",
-  "rules": "desktop-implementation-spec.md#원본-api의-전환과-dto-변환"
+  "rules": "desktop-implementation-spec.md#원본-api의-전환과-dto-변환",
+  "desktop_optional_parameters": [
+    {
+      "method": "ui.saveLLMProfile",
+      "field": "p.make_default",
+      "type": "boolean",
+      "meaning": "Atomic profile save/default selection; omitted preserves source behavior."
+    },
+    {
+      "method": "ui.testLLM",
+      "field": "probe_tools",
+      "type": "boolean",
+      "meaning": "Nonce-bound response-only tool capability probe; executes no tool."
+    },
+    {
+      "method": "ui.testLLM",
+      "field": "candidate",
+      "type": "W37",
+      "meaning": "Normalize the complete draft without saving; preserve original probe behavior when omitted."
+    }
+  ]
 }

@@ -37,8 +37,9 @@ fn prep(store: &mut Store, method: &str, input: Value, context: &Context) -> Val
     let batch=artex_domain::plan(method,&input,&store.snapshot(),context).unwrap();
     commit(store,batch)
 }
-fn seed_rich(path: &std::path::Path) -> Rich {
-    let mut store=Store::create(path,"Actual model tool acceptance").unwrap();
+fn seed_rich(path: &std::path::Path) -> Rich { seed_rich_format(path, false) }
+fn seed_rich_format(path: &std::path::Path, project: bool) -> Rich {
+    let mut store=if project {Store::create_project(path,"Actual project tool acceptance")} else {Store::create(path,"Actual model tool acceptance")}.unwrap();
     let mut context=Context { actor: Actor {kind:"user".into(),agent_id:None,run_id:None,engine_epoch:artex_core::new_id("epoch")},
         task_id:None,intent_id:None,conversation_id:None };
     let batch=artex_domain::bootstrap_plan(&store.snapshot(),&context).unwrap();
@@ -260,7 +261,10 @@ fn show_tool_result_call(f:&mut Fixture,task:&str,name:&str,call:Option<&str>,ma
         .filter(|r|r.data["kind"]=="tool_result"&&r.data["tool"]==name&&call.is_none_or(|call|r.data["tool_use_id"]==call)&&if conversation {r.data["conversation_id"]==task} else {Some(&r.data["exploration_id"])==exploration.as_ref()})
         .max_by_key(|r|r.header.commit_seq.parse::<u64>().unwrap()).expect("Actual durable tool result activity").header.id.clone();
     let mut last_visible=Vec::new();let mut clicked=false;
-    for _ in 0..30 {
+    // History refresh is asynchronous and debounced. A fixed frame count can
+    // expire before its next query even though the durable result is present.
+    let started=Instant::now();
+    while started.elapsed()<Duration::from_secs(30) {
         let output=f.frame(vec![]);
         last_visible=visible_texts(&output,egui::Rect::EVERYTHING);
         let observed=crate::panes::tool_result_observations().into_iter().find(|h|h.activity_id==activity&&h.name==name);
@@ -273,13 +277,12 @@ fn show_tool_result_call(f:&mut Fixture,task:&str,name:&str,call:Option<&str>,ma
                 // Bind by the text layout origin, allowing glyph overhang only
                 // inside the real viewport. A following standing-guidance
                 // message has an origin outside this exact body allocation.
-                if output.shapes.iter().any(|shape|match &shape.shape {
-                    egui::epaint::Shape::Text(text)=>text.pos.y>=body.top()&&text.pos.y<body.bottom()
-                        &&shape.clip_rect.contains_rect(text.visual_bounding_rect())
-                        &&observed.clip.contains_rect(text.visual_bounding_rect())
-                        &&text.galley.text().contains(marker),
-                    _=>false,
-                }) {return;}
+                // Bind by layout origin, as above, then inspect actual painted
+                // glyphs through the viewport. Font ink can overhang the body's
+                // layout box; a long galley can also extend beyond the viewport.
+                let mut scoped=output.clone();
+                scoped.shapes.retain(|shape|matches!(&shape.shape,egui::epaint::Shape::Text(text) if text.pos.y>=body.top()&&text.pos.y<body.bottom()));
+                if visible_texts(&scoped,observed.clip).iter().any(|text|text.contains(marker)) {return;}
             } else if !clicked {
                 let pos=observed.header.intersect(observed.clip).center();
                 f.frame(vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:true,modifiers:Default::default()}]);
@@ -853,3 +856,6 @@ fn acceptance_tools_approval_pending_allow_deny_real_host_pair_history_and_reope
     assert_eq!(probe.attempts.lock().unwrap().len(),1,"Reopen must not replay the denied or unrelated pending read");f.shutdown();assert_eq!(provider.finish().len(),4);
     for method in ["ui.interceptPending","ui.interceptGetOne","ui.interceptDecide","ui.interceptExecution","ui.interceptDetail","ui.interceptHistory","ui.interceptHistoryPage","ui.interceptTask","ui.interceptTaskPage"] {println!("UI_ACCEPT {}",json!({"method":method,"native_pending_row_selected":true,"allowed_real_read":true,"denied_host_effect_absent":true,"exact_tool_pair":true,"native_snapshot_replaces_pending_history_list_rpc":true,"interceptTask_replaced_by_actual_scoped_TaskPage":true,"unrelated_task_control_excluded":true,"old_list_wire_not_invoked":true,"display_and_readonly_reopen":true}));}
 }
+
+#[path="app_project_tools_e2e_tests.rs"]
+mod project_tools;

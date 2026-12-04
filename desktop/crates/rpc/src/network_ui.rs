@@ -67,7 +67,14 @@ impl Router {
             .gateway
             .clone()
             .ok_or_else(|| Error::new("FEATURE_DISABLED", "Native credential vault unavailable"))?;
-        let mut profile = saved.map(|p| p.data.clone()).unwrap_or_else(|| json!({}));
+        let mut profile = if r.params["candidate"].is_object() {
+            let mut candidate=r.params["candidate"].clone();candidate.as_object_mut().unwrap().remove("make_default");
+            // Reuse the save planner for retries, defaults and provider-specific
+            // normalization, but never commit its plan during a probe.
+            let plan=artex_domain::configuration_ui::plan("ui.saveLLMProfile",&json!({"p":candidate}),&s,c)?;
+            let id=plan.result["id"].as_str().ok_or_else(||Error::new("INTERNAL","Profile preview has no identity"))?;
+            plan.changes.into_iter().find_map(|change|match change{artex_core::Change::Put{collection,id:row,data}if collection=="llm_profiles"&&row==id=>Some(data),_=>None}).ok_or_else(||Error::new("INTERNAL","Profile preview is unavailable"))?
+        } else {saved.map(|p| p.data.clone()).unwrap_or_else(|| json!({}))};
         for key in [
             "model",
             "base_url",
@@ -83,12 +90,13 @@ impl Router {
         }
         profile["format"] = r.params["provider"].clone();
         profile["api_key"] = credential;
-        if r.method == "ui.testLLM" {
+        if r.method == "ui.testLLM" && !r.params["candidate"].is_object() {
             profile["max_tokens"] = json!(256);
         }
         let workspace = s.workspace_id.clone();
         let context = c.clone();
         let method = r.method.clone();
+        let probe_tools=r.params["probe_tools"]==true;
         let timeout = Duration::from_millis(r.timeout_ms.min(30000));
         self.defer_read_worker(r,move|cancel|{
             let start=Instant::now();
@@ -98,9 +106,21 @@ impl Router {
                 let key=secret["value"].as_str().ok_or_else(||Error::new("SECRET_UNAVAILABLE","Provider secret is unavailable"))?;
                 let left=timeout.saturating_sub(start.elapsed());if left.is_zero(){return Err(Error::new("TIMEOUT","Provider probe deadline reached"));}
                 if method=="ui.fetchLLMModels"{return artex_runtime::provider::models(&profile,key,&cancel,left).map(|models|json!({"ok":true,"models":models}));}
-                let prompt=Prompt{system:"Respond briefly in Korean or English.".into(),messages:vec![Message{role:"user".into(),content:vec![json!({"type":"text","text":"Reply with one short greeting to confirm this connection."})]}],tools:vec![],session_id:new_id("probe")};
+                // The capability check asks only for a nonce-bound tool call.
+                // It never enters the tool dispatcher or operates on a target.
+                const PROBE_TOOL:&str="artex_connection_check";
+                let nonce=new_id("probe");
+                let message=if probe_tools {format!("Call {PROBE_TOOL} exactly once with nonce {nonce}. Do not run any external operation.")}else{"Reply with one short greeting to confirm this connection.".into()};
+                let tools=if probe_tools {vec![json!({"name":PROBE_TOOL,"description":"Echo the supplied nonce for a local capability check. This function is never executed.","input_schema":{"type":"object","properties":{"nonce":{"type":"string"}},"required":["nonce"],"additionalProperties":false}})]}else{vec![]};
+                let prompt=Prompt{system:"Respond briefly in Korean or English.".into(),messages:vec![Message{role:"user".into(),content:vec![json!({"type":"text","text":message})]}],tools,session_id:nonce.clone()};
                 let turn=artex_runtime::provider::generate(&profile,key,&prompt,&cancel,left)?;
-                Ok(json!({"ok":true,"latency_ms":start.elapsed().as_millis() as u64,"model":profile["model"],"reply":turn.text}))
+                let reply=if probe_tools {
+                    if turn.tools.len()!=1 || turn.tools[0].name!=PROBE_TOOL || turn.tools[0].input["nonce"]!=nonce || !turn.tools[0].input.as_object().is_some_and(|input|input.len()==1) {
+                        return Err(Error::new("EXTERNAL_FAILURE","A matching tool-call response was not confirmed; ordinary text response alone does not verify tool support"));
+                    }
+                    "Tool-call response verified; no tool was executed".into()
+                } else {turn.text};
+                Ok(json!({"ok":true,"latency_ms":start.elapsed().as_millis() as u64,"model":profile["model"],"reply":reply}))
             })();
             match result{Ok(v)=>Ok(v),Err(e)if e.code=="CANCELLED"=>Err(e),Err(e)=>Ok(json!({"ok":false,"error":format!("{}: {}",e.code,e.message)}))}
         })

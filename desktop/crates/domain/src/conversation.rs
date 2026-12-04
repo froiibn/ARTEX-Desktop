@@ -2,7 +2,7 @@
 //! starts an LLM turn; activities are the common transcript and UI stream.
 use crate::*;
 use artex_core::body;
-use chrono::{Duration, Utc};
+use chrono::Utc;
 
 pub const QUERIES: &[&str] = &[
     "conversation.list",
@@ -79,7 +79,7 @@ fn busy(s: &Snapshot, conversation: Option<&str>, task: Option<&str>) -> bool {
     s.records("agent_runs").into_iter().any(|r| {
         active(text(&r.data, "state"))
             && match (conversation, task) {
-                (Some(id), _) => r.data["conversation_id"] == id,
+                (Some(id), _) => artex_core::project::conversation_owns_run(s, r, id),
                 (_, Some(id)) => {
                     r.data["task_id"] == id
                         && r.data["intent_id"].is_null()
@@ -433,7 +433,7 @@ pub fn plan(m: &str, p: &Value, s: &Snapshot, c: &Context) -> Result<CommandBatc
                 return Err(Error::new("FEATURE_DISABLED", "Agent is disabled"));
             }
             effective_profile(s, agent, conversation, task)?;
-            let rid=b.insert("agent_runs","run",json!({"agent_id":agent.header.id,"task_id":task.map(|r|r.header.id.clone()),"conversation_id":conversation.map(|r|r.header.id.clone()),"engine_epoch":c.actor.engine_epoch,"state":"queued","deadline_at":(Utc::now()+Duration::seconds(agent.data["run_seconds"].as_i64().unwrap_or(1200).max(1))).to_rfc3339_opts(chrono::SecondsFormat::Millis,true)}))?;
+            let rid=b.insert("agent_runs","run",json!({"agent_id":agent.header.id,"task_id":task.map(|r|r.header.id.clone()),"conversation_id":conversation.map(|r|r.header.id.clone()),"engine_epoch":c.actor.engine_epoch,"state":"queued","deadline_at":crate::run_limits::agent_run_deadline(&agent.data, Utc::now())?}))?;
             let referenced = mentions_ui::compose(&mut b, message)?;
             let full =
                 body(&json!({"text":referenced,"display_text":message,"attachments":attachments,"run_id":rid}).to_string());
@@ -498,7 +498,7 @@ pub fn plan(m: &str, p: &Value, s: &Snapshot, c: &Context) -> Result<CommandBatc
             let mut stopped = false;
             for run in s.records("agent_runs") {
                 if active(text(&run.data, "state"))
-                    && ((conv.is_some() && run.data["conversation_id"] == conv.unwrap())
+                    && ((conv.is_some_and(|id| artex_core::project::conversation_owns_run(s, run, id)))
                         || (task.is_some()
                             && run.data["task_id"] == task.unwrap()
                             && run.data["intent_id"].is_null()
@@ -508,6 +508,10 @@ pub fn plan(m: &str, p: &Value, s: &Snapshot, c: &Context) -> Result<CommandBatc
                     cancel_run(&mut b, c, &run.header.id)?;
                     stopped = true;
                 }
+            }
+            if let Some(id)=conv {
+                let runs=s.records("agent_runs").into_iter().filter(|run|artex_core::project::conversation_owns_run(s,run,id)).map(|r|r.header.id.clone()).collect::<Vec<_>>();
+                crate::project_targets::pause_scheduler_roots(s,&mut b,&runs)?;
             }
             Ok(b.done(json!({"status":if stopped{"stopping"}else{"idle"}})))
         }
@@ -694,6 +698,8 @@ fn append_activity_inner(
         ("activity", "activity")
     };
     let id = b.insert(collection, prefix, d)?;
+    if collection=="conversation_activities" {if let Some(ctx)=crate::project_targets::run_context(s,run){let mut data=b.data(collection,&id)?;data["project_target_id"]=ctx.data["target_id"].clone();data["project_batch_id"]=ctx.data["batch_id"].clone();data["project_run_id"]=json!(run_id);b.put(collection,&id,data);}}
+
     push_event(&mut b.batch, s, c, "ActivityAppended", collection, &id)?;
     let mut batch = b.done(json!({"activity_id":id}));
     augment_expected(&mut batch, s)?;

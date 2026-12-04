@@ -279,7 +279,12 @@ class Collector:
                     self.registry_native_inputs[(base / path).resolve()] = {
                         "package": stem, "member": path.as_posix(), "sha256": sha(content),
                         "archive_sha256": entry["archive_sha256"], "source_download_url": entry["source_download_url"]}
-                if NOTICE.match(path.name) or path.name.lower() in ("ofl.txt", "ufl.txt") or (
+                # REUSE packages keep SPDX-named original terms in LICENSES/
+                # (for example MIT.txt), rather than a file named LICENSE-MIT.
+                # Preserve those verified archive files, not an exception or
+                # invented attribution, and retain the existing term checks.
+                reuse_terms = "LICENSES" in path.parts[:-1] and path.suffix.lower() == ".txt"
+                if NOTICE.match(path.name) or reuse_terms or path.name.lower() in ("ofl.txt", "ufl.txt") or (
                         package["name"] == "epaint_default_fonts" and path.suffix == ".txt"):
                     relative = self.write(f"rust/{stem}/{path}", content, entry["source_download_url"], "original notice")
                     entry["notice_files"].append(relative)

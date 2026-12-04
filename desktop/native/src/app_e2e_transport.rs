@@ -18,20 +18,25 @@ pub(super) struct Probe {
 }
 pub(super) struct MemoryGateway {
     native: NativeGateway,
-    secrets: BTreeMap<String, String>,
+    secrets: Arc<Mutex<BTreeMap<String, String>>>,
     probe: Probe,
 }
 impl HostGateway for MemoryGateway {
     fn request(&self, workspace: &str, context: &Context, operation: &str,
                input: Value, timeout: Duration) -> Result<Value> {
         // Even an unknown secret operation must never fall through to OS vault.
-        if operation.starts_with("secret.") {
+        if operation.starts_with("secret.") || operation.starts_with("native.secret.") {
             // User model probes use a separate operation from scheduled runs.
             // Admit only that actor and our explicit fixture references; never
             // fall back to the OS vault even for an unknown reference.
+            if operation=="native.secret.set" && context.actor.kind=="user" {
+                let id=artex_core::new_id("secret");
+                self.secrets.lock().unwrap().insert(id.clone(),input["value"].as_str().unwrap().into());
+                return Ok(json!({"reference":{"secret_ref":id,"hint":"memory fixture"}}));
+            }
             return if operation == "secret.resolve"
                 || (operation == "secret.resolve_user" && context.actor.kind == "user") {
-                input["secret_ref"].as_str().and_then(|id| self.secrets.get(id))
+                input["secret_ref"].as_str().and_then(|id| self.secrets.lock().unwrap().get(id).cloned())
                     .map(|value| json!({"value":value}))
                     .ok_or_else(|| Error::new("PERMISSION_DENIED", "Fixture secret is not admitted"))
             } else { Err(Error::new("PERMISSION_DENIED", "Fixture secret operation is not admitted")) };
@@ -60,6 +65,7 @@ pub(super) fn factory(profile:&Path,secrets:BTreeMap<String,String>,probe:Probe)
     let profile=profile.to_owned();
     // Construction only: this wrapper intercepts/rejects every secret operation.
     let vault=Arc::new(SecretVault::default());
+    let secrets=Arc::new(Mutex::new(secrets));
     Arc::new(move |workspace| Ok(Arc::new(MemoryGateway {
         native:NativeGateway::open_with_profile(workspace,vault.clone(),&profile)?,
         secrets:secrets.clone(),probe:probe.clone(),
@@ -129,7 +135,8 @@ fn read_request(socket:&mut TcpStream)->Value {
         socket.read_exact(&mut byte).unwrap();header.push(byte[0]);assert!(header.len()<16384);
     }
     let header=String::from_utf8(header).unwrap();
-    let length=header.lines().find_map(|line|line.to_ascii_lowercase().strip_prefix("content-length:").and_then(|s|s.trim().parse::<usize>().ok())).unwrap();
+    let length=header.lines().find_map(|line|line.to_ascii_lowercase().strip_prefix("content-length:").and_then(|s|s.trim().parse::<usize>().ok())).unwrap_or(0);
+    if header.starts_with("GET ") {assert_eq!(length,0);return json!({"fixture_method":"GET","fixture_path":header.split_whitespace().nth(1)});}
     assert!(length<2*1024*1024);let mut body=vec![0;length];
     socket.read_exact(&mut body).unwrap();serde_json::from_slice(&body).unwrap()
 }

@@ -217,6 +217,10 @@ impl Router {
         for a in activities {
             let detail = self.body_text(&a.data["detail"])?;
             let v: Value = serde_json::from_str(&detail).unwrap_or(Value::Null);
+            if let Some(ctx)=artex_domain::project_targets::run_context(&s,run) {
+                let shared_user=a.data["kind"]=="user"&&v["batch_id"]==ctx.data["batch_id"];
+                if !shared_user&&v["run_id"]!=rid {continue;}
+            }
             if let Some(list) = v["compression_blocks"].as_array() {
                 blocks.extend(list.iter().cloned().map(|value| Block { value }));
                 continue;

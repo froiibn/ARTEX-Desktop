@@ -900,6 +900,7 @@ mod tests {
         std::fs::create_dir(&work).unwrap();
         std::fs::create_dir(&resources).unwrap();
         let workspace = NativeWorkspace {
+            project_model_version:0,
             scope: WorkspaceScope {
                 workspace_id: new_id("workspace"),
                 engine_epoch: new_id("epoch"),
@@ -1379,6 +1380,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let profile = tempfile::tempdir().unwrap();
         let w = NativeWorkspace {
+            project_model_version:0,
             scope: WorkspaceScope {
                 workspace_id: new_id("workspace"),
                 engine_epoch: new_id("epoch"),

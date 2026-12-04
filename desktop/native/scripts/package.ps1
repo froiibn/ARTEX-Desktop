@@ -1,11 +1,16 @@
 param(
     [Parameter(Mandatory=$true)][string]$VerificationResult,
-    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$')][string]$Version = '0.2.0-preview.6',
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$')][string]$Version = '0.2.0-preview.7',
     [string]$LicenseCache
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 Set-Location -LiteralPath $repoRoot
+
+# The renderer inventory belongs to the committed model, not a stale script count.
+$expectedSections = @(& python (Join-Path $PSScriptRoot 'native_sections.py') --repo $repoRoot | ConvertFrom-Json)
+if ($LASTEXITCODE -ne 0 -or $expectedSections.Count -eq 0) { throw 'Native screen inventory unavailable' }
+
 $verificationPath = (Resolve-Path -LiteralPath $VerificationResult).Path
 $verification = Get-Content -LiteralPath $verificationPath -Raw -Encoding UTF8 | ConvertFrom-Json
 if (-not $verification.passed -or -not $verification.full_regression) { throw 'A passing native full-regression report is required' }
@@ -118,7 +123,7 @@ while (-not $gui.HasExited -and [DateTime]::UtcNow -lt $deadline) {
 if (-not $gui.HasExited) { throw "Packaged GUI exceeded deadline; PID $($gui.Id) retained for inspection" }
 Confirm-PackageProcess $gui 'Packaged GUI'
 $window = Get-Content -LiteralPath (Join-Path $profile 'native-window-smoke.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-if ($window.error -or -not $window.orderly_shutdown -or -not $window.screenshot_received -or $window.rendered_sections.Count -ne 23 -or -not (Test-Path -LiteralPath $capture)) { throw 'Packaged native window proof incomplete' }
+if ($window.error -or -not $window.orderly_shutdown -or -not $window.screenshot_received -or ($window.rendered_sections.Count -ne $expectedSections.Count -or (($window.rendered_sections -join [char]31) -cne ($expectedSections -join [char]31))) -or -not (Test-Path -LiteralPath $capture)) { throw 'Packaged native window proof incomplete' }
 if ($window.about_dialog.open -ne $true -or $window.about_dialog.requested_in_smoke -ne $true -or $window.about_dialog.settled_before_capture -ne $true) { throw 'Packaged legal notice window was not displayed after its animation settled' }
 if ($window.window_chrome.integrated_titlebar -ne $true -or $window.window_chrome.requested_native_decorations -ne $false -or $window.window_chrome.close_uses_application_lifecycle -ne $true) { throw 'Packaged custom window frame configuration incomplete' }
 $children = @($children | Sort-Object ProcessId -Unique)

@@ -577,8 +577,7 @@ pub fn plan(m: &str, p: &Value, s: &Snapshot, c: &Context) -> Result<CommandBatc
                 b.expect(agent);b.expect(profile);
                 let parent=s.records("agent_runs").into_iter().filter(|r|r.data["task_id"]==task&&r.data["intent_id"]==id&&r.data.get("purpose").is_none_or(|purpose|purpose=="normal")&&s.get("agents",text(&r.data,"agent_id")).is_some_and(|a|a.data["key"]=="worker")).max_by_key(|r|r.header.commit_seq.parse::<u64>().unwrap_or(0));
                 if let Some(parent)=parent {b.expect(parent);}
-                let seconds=agent.data["run_seconds"].as_i64().filter(|n|*n>0).unwrap_or(default_data("agents")?["run_seconds"].as_i64().expect("agent deadline default"));
-                let deadline=(chrono::Utc::now()+chrono::Duration::seconds(seconds)).to_rfc3339_opts(chrono::SecondsFormat::Millis,true);
+                let deadline=crate::run_limits::agent_run_deadline(&agent.data, chrono::Utc::now())?;
                 // Planner::insert deliberately merges only required/default
                 // fields. Explicitly retain the optional continuation fields.
                 let run=new_id("run");let mut run_data=default_data("agent_runs")?;run_data["id"]=json!(run);merge(&mut run_data,&json!({"agent_id":agent.header.id,"task_id":task,"intent_id":id,"engine_epoch":c.actor.engine_epoch,"state":"queued","deadline_at":deadline}));run_data["purpose"]=json!("normal");run_data["parent_run_id"]=json!(parent.map(|r|r.header.id.as_str()));b.put("agent_runs",&run,run_data);
@@ -723,11 +722,19 @@ mod worker_message_regression {
     fn commit(store:&mut Store,mut batch:CommandBatch)->Value {augment_expected(&mut batch,&store.snapshot()).unwrap();batch.command_id=new_id("command");store.commit(batch).unwrap().result}
     #[test]
     fn paused_worker_message_admits_atomic_scoped_run_turn_with_source_validation_cas_and_no_replay_after_reopen() {
+        worker_message_run_limit(1200);
+    }
+    #[test]
+    fn paused_worker_message_zero_run_limit_stays_unlimited_after_reopen() {
+        worker_message_run_limit(0);
+    }
+    fn worker_message_run_limit(seconds:i64) {
         let dir=tempfile::tempdir().unwrap();let path=dir.path().join("workspace");let mut store=Store::create(&path,"Paused worker message").unwrap();
         let mut c=Context{actor:Actor{kind:"user".into(),agent_id:None,run_id:None,engine_epoch:new_id("epoch")},task_id:None,intent_id:None,conversation_id:None};
         let b=crate::bootstrap_plan(&store.snapshot(),&c).unwrap();commit(&mut store,b);
         let b=crate::plan("task.create",&json!({"description":"Paused message fixture","goal":"Only fixture assets","seed_first_intent":false}),&store.snapshot(),&c).unwrap();let task=commit(&mut store,b)["task_id"].as_str().unwrap().to_owned();c.task_id=Some(task.clone());
         let s=store.snapshot();let agent=s.records("agents").into_iter().find(|a|a.data["key"]=="worker").unwrap().clone();let mut p=Planner::new(&s,"fixture.worker.paused",&json!({}));
+        let mut configured=agent.data.clone();configured["run_seconds"]=json!(seconds);p.put("agents",&agent.header.id,configured);
         p.insert("llm_profiles","profile",json!({"name":"Fixture","format":"openai","model":"fixture","is_default":true,"api_key":{"secret_ref":new_id("secret"),"hint":"fixture"}})).unwrap();
         let mut t=s.get("tasks",&task).unwrap().data.clone();t["status"]=json!("running");t["paused"]=json!(false);p.put("tasks",&task,t.clone());
         let node=p.insert("exploration_nodes","node",json!({"exploration_id":t["exploration_id"],"kind":"intent","state":"paused","payload":{"summary":"Paused fixture intent"}})).unwrap();
@@ -746,7 +753,7 @@ mod worker_message_regression {
         println!("WORKER_PARENT_RECORDS {}",json!(s.records("agent_runs").iter().map(|r|json!({"id":r.header.id,"task":r.data["task_id"],"intent":r.data["intent_id"],"purpose":r.data.get("purpose"),"purpose_present":r.data.get("purpose").is_some(),"agent":s.get("agents",text(&r.data,"agent_id")).map(|a|a.data["key"].clone())})).collect::<Vec<_>>()));
         let before=chrono::Utc::now();let b=plan("ui.sendWorkerMessage",&input,&s,&c).unwrap();let mut stale_input=input.clone();stale_input["requestId"]=json!("second-request");let mut stale=plan("ui.sendWorkerMessage",&stale_input,&s,&c).unwrap();stale.command_id=new_id("command");let result=commit(&mut store,b);let after=chrono::Utc::now();assert_eq!(result,json!({"id":node,"state":"running","accepted":true,"request_id":"safe_request:1"}));
         let admitted=store.snapshot();let run=admitted.records("agent_runs").into_iter().find(|r|r.data["intent_id"]==node&&r.data["state"]=="queued").unwrap();assert_eq!(run.data["state"],"queued");assert_eq!(run.data["agent_id"],agent.header.id);assert_eq!(run.data["engine_epoch"],c.actor.engine_epoch);assert_eq!(run.data["parent_run_id"],newest_parent);
-        let seconds=agent.data["run_seconds"].as_i64().unwrap();let deadline=chrono::DateTime::parse_from_rfc3339(run.data["deadline_at"].as_str().unwrap()).unwrap().with_timezone(&chrono::Utc);assert!(deadline>=before+chrono::Duration::seconds(seconds)-chrono::Duration::milliseconds(1)&&deadline<=after+chrono::Duration::seconds(seconds));
+        if seconds==0 {assert!(run.data["deadline_at"].is_null());} else {let deadline=chrono::DateTime::parse_from_rfc3339(run.data["deadline_at"].as_str().unwrap()).unwrap().with_timezone(&chrono::Utc);assert!(deadline>=before+chrono::Duration::seconds(seconds)-chrono::Duration::milliseconds(1)&&deadline<=after+chrono::Duration::seconds(seconds));}
         let turns=admitted.records("activity").into_iter().filter(|a|a.data["node_id"]==node&&a.data["kind"]=="user").collect::<Vec<_>>();assert_eq!(turns.len(),1);let body:Value=serde_json::from_str(turns[0].data["detail"]["text"].as_str().unwrap()).unwrap();assert_eq!(body["text"],"인간의 추가 지시 🧪");assert_eq!(body["display_text"],body["text"]);assert_eq!(body["run_id"],run.header.id);assert_eq!(turns[0].data["metadata"]["worker_message_request_id"],"safe_request:1");
         assert_eq!(admitted.get("exploration_nodes",&node).unwrap().data["owner"],agent.header.id);assert_eq!(admitted.get("agent_runs",&unrelated_run),s.get("agent_runs",&unrelated_run));
         assert_eq!(store.commit(stale).unwrap_err().code,"VERSION_CONFLICT");assert_eq!(store.snapshot().commit_seq,admitted.commit_seq);assert_eq!(plan("ui.sendWorkerMessage",&input,&admitted,&c).unwrap_err().code,"VERSION_CONFLICT");

@@ -4,13 +4,13 @@
 
 Development and verification follow the [technology stack and working rules](AGENTS.md).
 
-LLM connections, the default model, general settings, agents, tools/MCP and Skill configuration are shared across workspaces within the app profile. Models from recently opened workspaces are imported on the first migration; open any other workspace to import its saved settings. Approval bypass and task/conversation history remain workspace-specific. See the [shared settings guide](docs/shared-application-settings.md), available in Korean.
+LLM connections, the default model, general settings, agents, tools/MCP and Skills are shared across projects in the same app profile. Bypass and analysis/conversation history remain project-specific. See the [upgrade guide](docs/download-and-run.md) and [shared settings guide](docs/shared-application-settings.md) for legacy-setting import and project-format boundaries (Korean).
 
-The named UI/tool acceptance matrix is **339/339, zero remaining**. See the [preview.6 changes and verification scope](docs/release-preview6.md).
+The current release is **v0.2.0-preview.7**, with projects, analysis targets and the recent UI improvements. See the [changes and verification scope](docs/release-preview7.md). The earlier **339/339** result is the [fixed preview.6 acceptance record](docs/release-preview6.md), not a stability certification for the entire new structure.
 
-Open **Tasks → Comprehensive report** to review performed checks, findings, remediation priorities, and unverified items for a site assessment, then export the complete Markdown report. See the [report guide](docs/site-assessment-report.md), available in Korean.
+Open **Analysis targets → target → Reports** to view and export checks, findings, remediation priorities and unverified items. Conversations are managed separately within the project. See the [new structure](docs/project-target-design-20261204.md), available in Korean.
 
-GitHub: [froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop). The project is currently in **public Windows preview distribution**. The Windows `v0.2.0-preview.6` preview and its corresponding source are available through Releases without requiring login. Under the [handling policy](docs/license-policy.md), the original README's separate use restrictions are not adopted as additional license conditions for this derivative project. The repository was made public on 2026-10-15. The GitHub repository containing earlier development history and `preview.1` has been removed; the cleaned source and verified Windows previews are provided on GitHub. See [repository history](docs/repository-history.md). The original ARTEX author is **Autumn-27**. See [original author, source, and modifications](ARTEX_NOTICE.en.md).
+GitHub: [froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop). The project is currently in **public Windows preview distribution**. The Windows `v0.2.0-preview.7` preview and its corresponding source are available through Releases without requiring login. Under the [handling policy](docs/license-policy.md), the original README's separate use restrictions are not adopted as additional license conditions for this derivative project. The repository was made public on 2026-10-15. The GitHub repository containing earlier development history and `preview.1` has been removed; the cleaned source and verified Windows previews are provided on GitHub. See [repository history](docs/repository-history.md). The original ARTEX author is **Autumn-27**. See [original author, source, and modifications](ARTEX_NOTICE.en.md).
 
 The current development target is a native desktop application running in a single Rust process. The native UI, object models and SQLite storage, and LLM and tool execution services run within the same application. Basic UI operation does not require Go, Node/npm, WebView, or a PostgreSQL server. Individual external tools such as Python and Nmap are required separately when their corresponding features are used.
 
@@ -55,26 +55,26 @@ The previous Tauri/React application and separate engine client have been remove
 
 ## Download a build
 
-Download `ARTEX-Desktop-v0.2.0-preview.6-windows-x64.zip` from the Assets section of the [Windows x64 preview v0.2.0-preview.6](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.0-preview.6). Extract the entire archive and run `ARTEX-Windows-x64/ARTEX.exe`. The basic application runs without source build tools. The same release also provides its corresponding source ZIP and `SHA256SUMS.txt`.
+Download `ARTEX-Desktop-v0.2.0-preview.7-windows-x64.zip` from the Assets section of the [Windows x64 preview v0.2.0-preview.7](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.0-preview.7). Extract the entire archive and run `ARTEX-Windows-x64/ARTEX.exe`. The basic application runs without source build tools. The same release also provides its corresponding source ZIP and `SHA256SUMS.txt`.
 
 This is an unsigned Windows preview build without an installer or automatic updates. macOS and Linux executables are not yet provided. See the [first-run guide](docs/download-and-run.md) (Korean).
 
 ## Quick start
 
-A workspace is a folder that keeps your conversations and assessment results together. Start with these steps. Button names below match the Korean application UI.
+A project groups analysis targets, conversations and assessment results. The app manages its storage. Button names below match the Korean application UI.
 
 1. **Launch:** extract the entire downloaded ZIP and run `ARTEX.exe`.
-2. **Create a workspace:** enter a name on the welcome screen, click **새 작업 공간 만들기** (Create workspace), and choose where to save it. Next time, select a recent workspace or use **폴더에서 작업 공간 열기** (Open workspace folder) to open the same folder.
-3. **Connect AI:** open **환경 설정 → LLM 모델** (Settings → LLM models) on the left and enter a name, API format, address, and model using the settings from the service that issued your key. Follow this order: enter API key → **비밀 값 저장** (Save secret) → **모델 설정 저장** (Save model settings) → select the saved model in the list → **기본 모델로 설정** (Set as default). Check it with **저장된 모델 연결 시험** (Test saved model connection). Saving the key alone does not complete setup.
-4. **Try a conversation:** open **대화** (Conversations), enter a title, and click **대화 만들기** (Create conversation). First send “Hello. What can you help me with?” and check that you receive a reply.
-5. **Check your site:** replace the address in this example with a site you own or have permission to test.
+2. **Create a project:** enter a name and click **프로젝트 만들기** (Create project). Later, select it from **내 프로젝트** (My projects) on the left. Use **새 프로젝트** (New project) for another project.
+3. **Connect AI:** in **환경 설정 → LLM 모델** (Settings → LLM models), enter the service's API format, endpoint, model and API key. Select **기본 모델로 사용** (Use as default) and click **저장하고 연결 확인** (Save and check connection). **분석 기능 확인** checks the tool-call response. Settings are shared by all projects in the same app profile.
+4. **Register a target:** under **분석 대상** (Analysis targets), add your domain or IP and review the permitted scope. Click **이 대상으로 대화 만들기** (Create conversation for this target). You can also create conversations separately under **대화**. A conversation without selected targets does not create an analysis request.
+5. **Check your site:** substitute an address you own or have permission to test.
 
    > https://example.com is my website. Lightly check HTTPS and security headers on its public pages. Exclude bulk requests, login attacks, and data changes. Explain the assessment plan first.
 
-6. **Follow progress and results:** review requested actions in **실행 승인** (Execution approvals). Read answers and tool results in **대화** (Conversations), recorded findings and evidence in **발견 사항** (Findings) and **트래픽·증거** (Traffic and evidence), and progress in **에이전트 실행** (Agent runs). Leave **Bypass** off initially to review tool execution approvals yourself.
-7. **Stop and return later:** stop a conversation response from its conversation screen. To stop a whole task, select it under **작업** (Tasks), click **작업 중지·정리** (Stop task and clean up), and check the cleanup result. Reopen the saved workspace to view its history; paused tasks require an explicit resume.
+6. **Follow results:** review requests in **실행 승인** (Execution approvals). Read answers and tool results in **대화**, and progress, evidence and findings in the target details. In the target's **보고서** (Reports) tab, click **현재 저장 결과로 보고서 발행** (Publish report from current saved results) to view and export checks, findings, priorities and unverified items. Initially leave **Bypass** off to review approvals.
+7. **Stop and return:** use **대화의 분석 중지·정리** (Stop and clean up this conversation's analysis) or **대상 실행 중지·정리** (Stop and clean up target runs), then check cleanup confirmation. Reopen the project from the list to view its records. Opening a project alone does not start analysis.
 
-If you see an error about a missing default model, check that you completed **기본 모델로 설정** in step 3. An error about a missing external tool such as Nmap or Python means that tool needs a separate installation. See the [download and first-run guide](docs/download-and-run.md) (Korean) for more information.
+For a missing-default-model error, check the save and default-model selection in step 3. Missing external tools such as Nmap or Python require a separate installation. See the [project guide](docs/project-library.md) and [upgrade guide](docs/download-and-run.md), available in Korean.
 
 ## Build and run from source
 

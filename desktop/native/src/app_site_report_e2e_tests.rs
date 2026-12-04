@@ -133,6 +133,14 @@ fn completed_site_analysis_tools_report_export_cancel_and_readonly_reopen_are_co
     let finding = view.generation.records("findings").into_iter().find(|r| r.data["task_id"] == task).unwrap().clone();
     assert_eq!(finding.data["summary"],"REPORT_SUMMARY_MARKER");
     assert_eq!(finding.data["report"]["text"],REMEDIATION);
+    // Visit the real persisted finding, not an injected Markdown-only widget.
+    select(&mut f,Section::Findings,Some(&finding.header.id));
+    f.app.drawer.open=false;
+    f.assert_drawer_texts(&["Repair suggestions","REPORT_REPAIR_MARKER"]);
+    let painted=Fixture::texts(&f.frame(vec![])).join("\n");
+    assert!(!painted.contains("## Repair suggestions"),"The closed source view must not expose raw report headings");
+    assert_eq!(f.app.handle.view().unwrap().generation.get("findings",&finding.header.id),Some(&finding));
+    select(&mut f,Section::Tasks,Some(&task));
     f.click_visible("종합 보고서");
     f.until(|app| app.pending.is_empty() && app.panes.projection.get("ui.report").is_some_and(|b| b["text"].is_string()));
     let report = f.app.panes.projection["ui.report"]["text"].as_str().unwrap().to_owned();

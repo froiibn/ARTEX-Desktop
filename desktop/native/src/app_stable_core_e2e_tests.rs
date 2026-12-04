@@ -89,12 +89,14 @@ fn actual_core_model_edit_activate_switch_and_chat_reopen() {
     let id = provider::profile(&mut f, "CORE_MODEL_BEFORE", "anthropic", &provider.url, &secret, false);
     select(&mut f, Section::Models, Some(&id));
     let before = f.app.handle.view().unwrap().generation.get("llm_profiles", &id).unwrap().clone();
+    f.click_visible("연결 이름 (선택)");
     replace_visible_text(&mut f, "CORE_MODEL_BEFORE", "CORE_MODEL_SAVED");
-    f.click_visible("모델 설정 저장");
+    f.click_visible("설정만 저장");
     let (expected, _, _, _) = f.prepare("ui.saveLLMProfile");
     assert!(expected.contains(&crate::model::expected(&before)));
     settled(&mut f);
     assert_eq!(f.app.handle.view().unwrap().generation.get("llm_profiles", &id).unwrap().data["name"], "CORE_MODEL_SAVED");
+    f.click_visible("고급 설정");f.click_visible("저장된 설정 작업");
     f.click_visible("기본 모델로 설정");
     f.prepare("ui.activateLLMProfile");
     settled(&mut f);

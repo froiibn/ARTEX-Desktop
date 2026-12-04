@@ -57,7 +57,7 @@ pub fn conversation_plan(
             for run in s
                 .records("agent_runs")
                 .into_iter()
-                .filter(|run| run.data["conversation_id"] == *id)
+                .filter(|run| artex_core::project::conversation_owns_run(s, run, id))
             {
                 p.expect(run);
                 conversation::cancel_run(&mut p, c, &run.header.id)?;
@@ -118,6 +118,11 @@ pub fn conversation_plan(
             id,
         )?;
         results.push(json!({"id":id,"ok":true,"deleted":action=="delete","cleared":action=="clear","trashed":action=="trash","restored":action=="restore"}));
+    }
+    if action!="restore" {
+        let successful=results.iter().filter(|r|r["ok"]==true).filter_map(|r|r["id"].as_str()).collect::<BTreeSet<_>>();
+        let runs=s.records("agent_runs").into_iter().filter(|r|successful.iter().any(|id|artex_core::project::conversation_owns_run(s,r,id))).map(|r|r.header.id.clone()).collect::<Vec<_>>();
+        crate::project_targets::pause_scheduler_roots(s,&mut p,&runs)?;
     }
     let succeeded = results.iter().filter(|r| r["ok"] == true).count();
     let mut batch = p.done(json!({"accepted":true,"results":results,"succeeded":succeeded,"failed":ids.len()-succeeded,"secure_erase":false}));

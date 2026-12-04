@@ -269,6 +269,13 @@ fn latest_conversation_root<'a>(
 
 fn conversation_children<'a>(snapshot: &'a Snapshot, root: &Record) -> Vec<&'a Record> {
     let candidates = snapshot.records("agent_runs");
+    // A multi-target message is one batch; completion includes all target runs
+    // and reporters, even when a reporter owns a separate transcript.
+    if let Some(ctx) = artex_core::project::run_context(snapshot, root) {
+        return candidates.into_iter().filter(|run| run.header.id != root.header.id
+            && artex_core::project::run_context(snapshot, run)
+                .is_some_and(|other| other.data["batch_id"] == ctx.data["batch_id"])).collect();
+    }
     let mut ids = BTreeSet::from([root.header.id.as_str()]);
     loop {
         let before = ids.len();

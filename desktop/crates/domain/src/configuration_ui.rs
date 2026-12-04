@@ -844,7 +844,10 @@ pub fn plan(m: &str, p: &Value, s: &Snapshot, c: &Context) -> Result<CommandBatc
                 .map(|id| record(s, "llm_profiles", id))
                 .transpose()?;
             let mut d = default_data("llm_profiles")?;
-            merge(&mut d, input);
+            // This UI intent is not a storage column. Keep save/default changes
+            // in one CAS batch so failed validation never switches the model.
+            let mut definition=input.clone();definition.as_object_mut().unwrap().remove("make_default");
+            merge(&mut d, &definition);
             if let Some(r) = existing {
                 d["id"] = json!(r.header.id);
                 d["is_default"] = r.data["is_default"].clone();
@@ -895,12 +898,23 @@ pub fn plan(m: &str, p: &Value, s: &Snapshot, c: &Context) -> Result<CommandBatc
             ) {
                 return Err(Error::new("INVALID_PARAMS", "Unknown LLM format"));
             }
+            let make_default=input["make_default"]==true;
+            if make_default {
+                if c.actor.kind!="user" {return Err(Error::new("PERMISSION_DENIED","Only a user may choose a default model during save"));}
+                if d["api_key"].is_null() {return Err(Error::new("INVALID_PARAMS","API key is required for the default model"));}
+                d["is_default"]=json!(true);
+            }
             let id = if let Some(r) = existing {
                 b.put("llm_profiles", &r.header.id, d);
                 r.header.id.clone()
             } else {
                 b.insert("llm_profiles", "profile", d)?
             };
+            if make_default {
+                for other in s.records("llm_profiles").into_iter().filter(|r|r.header.id!=id&&r.data["is_default"]==true) {
+                    let mut data=other.data.clone();data["is_default"]=json!(false);b.put("llm_profiles",&other.header.id,data);
+                }
+            }
             json!({"id":id})
         }
         "ui.deleteLLMProfile" => {

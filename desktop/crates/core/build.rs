@@ -64,7 +64,7 @@ fn main() {
     let registry: Value =
         serde_json::from_slice(&fs::read(root.join("collection-registry.v1.json")).unwrap())
             .unwrap();
-    let schemas: Value =
+    let mut schemas: Value =
         serde_json::from_slice(&fs::read(root.join("entities.v1.schema.json")).unwrap()).unwrap();
     println!(
         "cargo:rerun-if-changed={}",
@@ -74,6 +74,10 @@ fn main() {
         "cargo:rerun-if-changed={}",
         root.join("entities.v1.schema.json").display()
     );
+    let native:Value=serde_json::from_slice(&fs::read(root.join("project-target.v1.schema.json")).unwrap()).unwrap();
+    println!("cargo:rerun-if-changed={}",root.join("project-target.v1.schema.json").display());
+    schemas["$defs"].as_object_mut().unwrap().extend(native["$defs"].as_object().unwrap().clone());
+    for (collection,fields) in native["extensions"].as_object().unwrap(){schemas["$defs"][collection]["properties"]["data"]["properties"].as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());}
     let collections = registry["collections"]
         .as_array()
         .unwrap()

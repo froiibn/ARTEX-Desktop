@@ -12,6 +12,7 @@ mod log_runtime;
 mod model_records;
 pub mod native;
 mod native_lifecycle;
+mod project_native;
 #[cfg(test)]
 mod native_lifecycle_tests;
 mod network_ui;
@@ -158,6 +159,8 @@ pub struct Router {
     side: side_runtime::SideState,
     stream_state: stream_runtime::StreamState,
     native_mode: bool,
+    native_project_mode: bool,
+    project_report_jobs:BTreeMap<String,project_native::ReportJob>,
     // Opening a desktop workspace is observation, not execution admission.
     native_automation_admitted: bool,
     native_completions: std::collections::VecDeque<native::NativeCompletion>,
@@ -198,6 +201,8 @@ impl Router {
             side: Default::default(),
             stream_state: Default::default(),
             native_mode: false,
+            native_project_mode: false,
+            project_report_jobs:Default::default(),
             native_automation_admitted: false,
             native_completions: Default::default(),
         }
@@ -225,6 +230,7 @@ impl Router {
                 }
             }
         }
+        self.poll_project_reports()?;
         self.runtime_tick()?;
         if self.native_lifecycle_busy() {
             return Ok(());
@@ -623,7 +629,7 @@ impl Router {
                     Error::new("PERMISSION_DENIED", "Unknown host directory capability")
                 })?;
                 let mut store = if request.method == "workspace.create" {
-                    Store::create(path, p["name"].as_str().unwrap())?
+                    if self.native_project_mode {Store::create_project(path,p["name"].as_str().unwrap())?} else {Store::create(path,p["name"].as_str().unwrap())?}
                 } else {
                     Store::open_with_mode(path, p["read_only"] == true)?
                 };
@@ -752,6 +758,10 @@ impl Router {
                     || matches!(method, "ui.testLLM" | "ui.fetchLLMModels")
                 {
                     json!({"expected":[],"read_seq":state.commit_seq.to_string()})
+                } else if self.store.as_ref().is_some_and(|st|st.project_model_version()==artex_core::project::MODEL_VERSION) && matches!(method,"ui.deleteConversation"|"conversation.delete"|"ui.deleteConversations"|"conversation.delete_batch") {
+                    let ids=if matches!(method,"ui.deleteConversation"|"conversation.delete"){vec![artex_domain::required(&p["params"],"id")?.to_owned()]}else{artex_domain::ids(&p["params"],"ids")};
+                    let batch=artex_domain::native_lifecycle::conversation_plan(&state,&context,&ids,"delete")?;
+                    json!({"expected":batch.expected,"read_seq":state.commit_seq.to_string()})
                 } else if facade::COMMANDS.contains(&method) {
                     let mut batch = facade::plan(method, &p["params"], &state, &context)?;
                     artex_domain::augment_expected(&mut batch, &state)?;
@@ -1289,6 +1299,8 @@ impl Router {
         let ordinal = parse_u64(run.data["next_tool_ordinal"].as_str().unwrap())?;
         let invocation_id = new_id("invocation");
         let normalized_input = artex_tools::normalize_scalar_defaults(name, &p["input"], &state);
+        if self.store.as_ref().is_some_and(|st|st.project_model_version()==artex_core::project::MODEL_VERSION)&&artex_domain::project_targets::run_context(&state,run).is_none()&&artex_tools::requires_project_target(name) {return Err(Error::new("PERMISSION_DENIED","대상 분석은 대화에서 분석 대상을 선택한 뒤 요청하세요."));}
+        let normalized_input=artex_domain::project_targets::guard_tool(&state,context,name,&normalized_input)?;
         let dispatch = if name == "SearchExtraTools" {
             artex_tools::check_access(name, &normalized_input, &state, context)?;
             artex_tools::ToolDispatch::Query(artex_domain::sdk::query_with_blob_reader(
@@ -1346,6 +1358,7 @@ impl Router {
             artex_tools::ToolDispatch::HostIntent { .. } => (None, "prepared"),
         };
         let output = output.unwrap_or(Value::Null);
+        if name=="insert_assets"{artex_domain::project_targets::observe_registered_assets(&state,&mut batch,context,&output)?;}
         let serialized = match output.as_str() {
             Some(text) => text.to_owned(),
             None => serde_json::to_string(&output)

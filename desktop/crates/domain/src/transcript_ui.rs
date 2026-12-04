@@ -46,7 +46,7 @@ fn render(
         }
         return Ok(artex_core::body(&pieces.join("\n")));
     }
-    if (envelope["run_id"].is_string() || envelope["stream"]["run_id"].is_string())
+    if (envelope["run_id"].is_string() || envelope["batch_id"].is_string() || envelope["stream"]["run_id"].is_string())
         && envelope["text"].is_string()
     {
         return Ok(artex_core::body(

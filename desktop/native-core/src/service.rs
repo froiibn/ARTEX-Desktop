@@ -238,7 +238,11 @@ fn weight(action: &NativeAction) -> Result<usize> {
         _ => None,
     };
     // Persistent DTO JSON is data, not an application transport envelope.
-    let bytes = value.map(bounded_value_size).transpose()?.unwrap_or(1024);
+    let bytes = match action {
+        NativeAction::ProjectTarget { command, .. } => bounded_value_size(&serde_json::to_value(&command.action)?)?,
+        NativeAction::Query { query:NativeQuery::ProjectTarget(query), .. } => bounded_value_size(&serde_json::to_value(query)?)?,
+        _=> value.map(bounded_value_size).transpose()?.unwrap_or(1024),
+    };
     let bytes = match action {
         NativeAction::SetSecret { value, field, .. } => bytes
             .saturating_add(value.len())
@@ -246,6 +250,7 @@ fn weight(action: &NativeAction) -> Result<usize> {
         NativeAction::FileWrite { content, path, .. } => bytes
             .saturating_add(content.len())
             .saturating_add(path.len()),
+        NativeAction::ProjectTarget { command,.. }=>command.expected.iter().fold(bytes,|n,row|n.saturating_add(row.collection.len()).saturating_add(row.id.len()).saturating_add(row.version.len()).saturating_add(256)),
         NativeAction::Command { command, .. } => command.expected.iter().fold(bytes, |n, row| {
             n.saturating_add(row.collection.len())
                 .saturating_add(row.id.len())
@@ -262,6 +267,7 @@ fn weight(action: &NativeAction) -> Result<usize> {
                     .sum::<usize>(),
             )
             .saturating_add(match target {
+                RunControlTarget::Runs { run_ids,intent } => run_ids.iter().map(String::len).sum::<usize>().saturating_add(bounded_value_size(intent)?),
                 RunControlTarget::Run { run_id } => run_id.len(),
                 RunControlTarget::Task { task_id } => task_id.len(),
             }),
@@ -324,6 +330,8 @@ fn interactive(action: &NativeAction) -> bool {
     matches!(
         action,
         NativeAction::Command { .. }
+            | NativeAction::ProjectTarget { .. }
+            | NativeAction::Query { query:NativeQuery::ProjectTarget(artex_core::project::Query::Prepare { .. }), .. }
             | NativeAction::RunControl { .. }
             | NativeAction::ConversationManage { .. }
             | NativeAction::TaskDelete { .. }
@@ -369,6 +377,7 @@ fn action_scope(action: &NativeAction) -> Option<&WorkspaceScope> {
         | NativeAction::RunControl { scope, .. }
         | NativeAction::ConversationManage { scope, .. }
         | NativeAction::TaskDelete { scope, .. }
+        | NativeAction::ProjectTarget { scope, .. }
         | NativeAction::Command { scope, .. }
         | NativeAction::Cancel { scope, .. }
         | NativeAction::Close { scope }
@@ -1052,6 +1061,7 @@ fn execute(
             Ok(NativeDispatch::Complete(result))
         }
         NativeAction::Query { scope, query } => router.native_query(ticket, &scope, query),
+        NativeAction::ProjectTarget { scope, command } => router.native_project_command(ticket, &scope, &command),
         NativeAction::Command { scope, command } => router.native_command(ticket, &scope, &command),
         NativeAction::Cancel {
             scope,

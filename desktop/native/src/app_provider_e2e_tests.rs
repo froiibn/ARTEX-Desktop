@@ -283,3 +283,53 @@ fn actual_app_composer_real_failure_uses_backup_keeps_health_usage_display_reope
     f.reopen_same_workspace();assert_eq!(usage(&f),rows);f.assert_main_visible(&cid,"FALLBACK_FINAL_EVIDENCE");
     pool_ui(&mut f,&["Failure primary","Failure backup"],Some("Failure primary"));f.shutdown();assert_eq!(primary.finish().len(),1);assert_eq!(backup.finish().len(),1);
 }
+
+#[test]
+fn actual_app_agent_run_zero_waits_for_provider_completes_cancels_and_reopens() {
+    let provider=LocalProvider::from_handler(|index,_| {
+        if index==0 {
+            // Exceed the old zero-to-one-second conversion with a real HTTP
+            // response, while App frames and the service clock keep running.
+            std::thread::sleep(Duration::from_secs(3));
+            Step::Reply(200,"application/json",anthropic("UNLIMITED_RUN_COMPLETED",false))
+        } else {assert_eq!(index,1);Step::Hold}
+    });
+    let secret=artex_core::new_id("secret");
+    let mut f=fixture(Probe::default(),BTreeMap::from([(secret.clone(),"local-zero-limit-placeholder".into())]));
+    let profile=profile(&mut f,"Zero-limit fixture","anthropic",&provider.url,&secret,false);
+    f.setup("ui.saveAgentConfig",json!({"key":"auto","patch":{"run_seconds":0}}));
+    let cid=conversation(&mut f,&profile,"Unlimited agent fixture");
+    f.type_composer_and_send(&cid,"Wait for the local delayed response.");
+    f.until(|_|!provider.requests().is_empty());
+    let wait=Instant::now();
+    while wait.elapsed()<Duration::from_millis(1500) {
+        f.frame(vec![]);std::thread::sleep(Duration::from_millis(10));
+        let view=f.app.handle.view().unwrap();
+        let runs=view.generation.records("agent_runs");
+        let run=runs.iter().find(|r|r.data["conversation_id"]==cid).unwrap();
+        assert!(run.data["deadline_at"].is_null());
+        assert_eq!(run.data["state"],"running","Zero must stay active beyond the old one-second limit");
+    }
+    f.wait_conversation_terminal(&cid,"completed");
+    // This is normal completion, unlike the failed deadline-only no_child fixture.
+    let view=f.app.handle.view().unwrap();
+    let runs=view.generation.records("agent_runs").into_iter().filter(|r|r.data["conversation_id"]==cid).collect::<Vec<_>>();
+    assert_eq!(runs.len(),1);assert_eq!(runs[0].data["state"],"completed");
+    assert!(runs[0].data["parent_run_id"].is_null());
+    f.assert_main_visible(&cid,"UNLIMITED_RUN_COMPLETED");
+    f.type_composer_and_send(&cid,"Hold the second local response until I stop it.");
+    f.until(|_|provider.requests().len()==2);
+    f.click_visible("응답 중지");f.prepare("ui.stopConversation");
+    f.wait_conversation_terminal(&cid,"cancelled");
+    f.assert_main_visible(&cid,"응답 중지·일시정지");
+    let view=f.app.handle.view().unwrap();
+    let saved=view.generation.records("agent_runs").into_iter().filter(|r|r.data["conversation_id"]==cid).cloned().collect::<Vec<_>>();
+    assert_eq!(saved.len(),2);assert!(saved.iter().all(|r|r.data["deadline_at"].is_null()));
+    f.reopen_same_workspace();
+    let view=f.app.handle.view().unwrap();
+    for run in &saved {assert_eq!(view.generation.get("agent_runs",&run.header.id),Some(run));}
+    assert_eq!(view.generation.records("agents").into_iter().find(|a|a.data["key"]=="auto").unwrap().data["run_seconds"],0);
+    f.assert_main_visible(&cid,"UNLIMITED_RUN_COMPLETED");
+    f.assert_main_visible(&cid,"응답 중지·일시정지");
+    f.shutdown();assert_eq!(provider.finish().len(),2);
+}

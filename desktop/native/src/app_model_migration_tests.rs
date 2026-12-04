@@ -162,7 +162,7 @@ fn actual_app_recovers_recent_models_shows_saved_fields_in_compact_window_and_pr
     assert!(
         Fixture::texts(&output)
             .iter()
-            .any(|text| text == "새 모델 연결")
+            .any(|text| text == "새 AI 모델 연결")
     );
     navigate_to(&mut fixture, "에이전트");
     compact(&mut fixture);

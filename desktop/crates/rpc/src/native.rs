@@ -29,6 +29,8 @@ pub struct WorkspaceScope {
 pub enum OpenMode {
     Existing,
     Create { name: String },
+    ProjectExisting,
+    ProjectCreate { name: String },
 }
 #[derive(Clone, Debug)]
 pub struct OpenOptions {
@@ -40,6 +42,7 @@ pub struct OpenOptions {
 pub struct NativeWorkspace {
     pub scope: WorkspaceScope,
     pub root: PathBuf,
+    pub project_model_version:u32,
     pub work_root: PathBuf,
     pub resources_root: PathBuf,
     pub execution_capability: String,
@@ -89,6 +92,7 @@ pub enum DeletionOptions {
 }
 #[derive(Clone, Debug)]
 pub enum RunControlTarget {
+    Runs { run_ids: Vec<String>, intent:Value },
     Run { run_id: String },
     Task { task_id: String },
 }
@@ -99,6 +103,7 @@ pub enum RunControlAction {
 }
 #[derive(Clone, Debug)]
 pub enum NativeQuery {
+    ProjectTarget(artex_core::project::Query),
     AgentMonitor {
         target: MonitorTarget,
     },
@@ -162,8 +167,13 @@ impl NativeCommand {
         Self::new("workspace.checkpoint", json!({}), vec![])
     }
 }
+#[derive(Clone, Debug)]
+pub struct NativeProjectCommand {
+    pub id:String, pub expected:Vec<Expected>, pub action:artex_core::project::Mutation,
+}
 #[derive(Clone)]
 pub enum NativeAction {
+    ProjectTarget { scope:WorkspaceScope, command:NativeProjectCommand },
     RunControl {
         scope: WorkspaceScope,
         command_id: String,
@@ -266,6 +276,7 @@ pub enum NativeAction {
 impl std::fmt::Debug for NativeAction {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
+            Self::ProjectTarget { .. } => "NativeAction::ProjectTarget",
             Self::RunControl { .. } => "NativeAction::RunControl",
             Self::ConversationManage { .. } => "NativeAction::ConversationManage",
             Self::TaskDelete { .. } => "NativeAction::TaskDelete",
@@ -663,6 +674,7 @@ impl Router {
     }
     pub fn native_open(&mut self, options: &OpenOptions) -> Result<(NativeWorkspace, NativeReply)> {
         self.enable_native();
+        self.native_project_mode=matches!(options.mode,OpenMode::ProjectExisting|OpenMode::ProjectCreate{..});
         if self.store.is_some() {
             return Err(Error::new(
                 "VERSION_CONFLICT",
@@ -675,13 +687,14 @@ impl Router {
         self.recover_shared_settings()?;
         self.shared_settings_view = None;
         self.shared_settings_root = None;
-        if options.read_only && matches!(options.mode, OpenMode::Create { .. }) {
+        if options.read_only && matches!(options.mode, OpenMode::Create { .. }|OpenMode::ProjectCreate{..}) {
             return Err(Error::new(
                 "INVALID_PARAMS",
                 "A new workspace cannot be created read-only",
             ));
         }
         let root = std::path::absolute(&options.path).map_err(Error::io)?;
+        if matches!(options.mode,OpenMode::ProjectExisting) {Store::check_project_header(&root)?;}
         // Every opening gets a fresh controller epoch, even in one process.
         // Results from a retired folder cannot authenticate against a reopened
         // copy that happens to contain the same record identifiers.
@@ -690,14 +703,14 @@ impl Router {
         let directory = new_id("capability");
         self.capabilities.insert(directory.clone(), root.clone());
         let method = match options.mode {
-            OpenMode::Existing => "workspace.open",
-            OpenMode::Create { .. } => "workspace.create",
+            OpenMode::Existing|OpenMode::ProjectExisting => "workspace.open",
+            OpenMode::Create { .. }|OpenMode::ProjectCreate{..} => "workspace.create",
         };
         let params = match &options.mode {
-            OpenMode::Existing => {
+            OpenMode::Existing|OpenMode::ProjectExisting => {
                 json!({"directory_capability":directory,"read_only":options.read_only})
             }
-            OpenMode::Create { name } => json!({"directory_capability":directory,"name":name}),
+            OpenMode::Create { name }|OpenMode::ProjectCreate{name} => json!({"directory_capability":directory,"name":name}),
         };
         let request = DispatchRequest {
             id: new_id("request"),
@@ -719,6 +732,9 @@ impl Router {
         let root = root.canonicalize().map_err(Error::io)?;
         self.shared_settings_root = Some(root.clone());
         self.project_shared_settings()?;
+        // A crashed report keeps its captured source. Opening never resumes
+        // agents or silently publishes a report from newer evidence.
+        self.retire_project_reports()?;
         // Projection may commit new configuration. Report the final persisted
         // state, not the sequence returned before importing common settings.
         let mut value = self.store.as_ref().unwrap().info();
@@ -752,6 +768,7 @@ impl Router {
         let workspace = NativeWorkspace {
             scope: self.native_scope().unwrap(),
             root,
+            project_model_version:self.store.as_ref().unwrap().project_model_version(),
             work_root,
             resources_root,
             execution_capability,
@@ -768,6 +785,7 @@ impl Router {
     ) -> Result<NativeDispatch> {
         self.check_native_scope(scope)?;
         match query {
+            NativeQuery::ProjectTarget(query) => return self.native_project_query(scope, query),
             NativeQuery::AgentMonitor { target } => {
                 return self.native_agent_monitor(ticket, scope, target);
             }
@@ -851,6 +869,7 @@ impl Router {
                 "blob.read".into(),
                 json!({"sha256":sha256,"offset":offset.to_string(),"length":length}),
             ),
+            NativeQuery::ProjectTarget(..) => unreachable!("Project query handled above"),
             NativeQuery::Body { .. } => unreachable!("Body handled above"),
             NativeQuery::BodyPage { .. } => unreachable!("BodyPage handled above"),
             NativeQuery::AgentMonitor { .. }

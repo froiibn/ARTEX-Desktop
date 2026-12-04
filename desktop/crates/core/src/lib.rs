@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod project;
 pub mod models;
 pub mod execution_status;
 
@@ -205,6 +206,7 @@ pub mod contracts {
             "collection-registry.v1.json" => {
                 include_str!("../../../contracts/collection-registry.v1.json")
             }
+            "project-target.v1.schema.json" => include_str!("../../../contracts/project-target.v1.schema.json"),
             "storage.v1.schema.json" => include_str!("../../../contracts/storage.v1.schema.json"),
             "rpc.v1.schema.json" => include_str!("../../../contracts/rpc.v1.schema.json"),
             "agent-message.v1.schema.json" => {
@@ -228,7 +230,14 @@ pub mod contracts {
 
 fn entities() -> &'static Value {
     static CONTRACT: OnceLock<Value> = OnceLock::new();
-    CONTRACT.get_or_init(|| contracts::read("entities.v1.schema.json"))
+    CONTRACT.get_or_init(|| {
+        let mut schema=contracts::read("entities.v1.schema.json");
+        // Native project records extend the storage model, not the frozen SQL
+        // source DTOs. Both paths use exactly the same validators/defaults.
+        schema["$defs"].as_object_mut().unwrap().extend(contracts::read("project-target.v1.schema.json")["$defs"].as_object().unwrap().clone());
+        for (collection,fields) in contracts::read("project-target.v1.schema.json")["extensions"].as_object().unwrap(){schema["$defs"][collection]["properties"]["data"]["properties"].as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());}
+        schema
+    })
 }
 pub fn registry() -> &'static Value {
     static CONTRACT: OnceLock<Value> = OnceLock::new();
@@ -888,6 +897,9 @@ pub fn foreign_keys() -> &'static Vec<ForeignKey> {
         // SQLite stores the relationship in its recorder code rather than a SQL FK.
         keys.push(ForeignKey {collection:"exchange_bodies".into(),columns:vec!["id".into()],target:"exchanges".into(),target_columns:vec!["id".into()],on_delete:"CASCADE".into()});
         keys.push(ForeignKey {collection:"blob_refs".into(),columns:vec!["exchange_id".into()],target:"exchanges".into(),target_columns:vec!["id".into()],on_delete:"CASCADE".into()});
+        for fk in contracts::read("project-target.v1.schema.json")["foreign_keys"].as_array().unwrap() {
+            keys.push(ForeignKey{collection:fk["collection"].as_str().unwrap().into(),columns:fk["columns"].as_array().unwrap().iter().map(|v|v.as_str().unwrap().into()).collect(),target:fk["target"].as_str().unwrap().into(),target_columns:vec!["id".into()],on_delete:fk["on_delete"].as_str().unwrap().into()});
+        }
         keys
     })
 }
@@ -1086,6 +1098,7 @@ pub fn validate_snapshot_delta(
     // Uniqueness is collection-local and reads immutable rows directly. Receipt
     // and traffic histories must not be cloned just to inspect unrelated keys.
     validate_unique_for(snapshot, Some(&collections))?;
+    project::validate_transition(previous,snapshot)?;
     validate_semantics(snapshot)
 }
 fn validate_unique(snapshot: &Snapshot) -> Result<()> {
@@ -1123,6 +1136,10 @@ fn validate_unique_for(snapshot: &Snapshot, only: Option<&BTreeSet<&str>>) -> Re
                 }
             }
         }
+    }
+    for key in contracts::read("project-target.v1.schema.json")["unique_keys"].as_array().unwrap() {
+        let collection=key["collection"].as_str().unwrap();let columns=key["columns"].as_array().unwrap();let mut seen=BTreeSet::new();
+        for row in records(collection) {if columns.iter().any(|k|row.data[k.as_str().unwrap()].is_null()){continue;}let tuple=columns.iter().map(|k|row.data[k.as_str().unwrap()].clone()).collect::<Vec<_>>();if !seen.insert(serde_json::to_string(&tuple)?){return Err(Error::new("VERSION_CONFLICT","Project natural key already exists"));}}
     }
     // Explicit partial natural keys from db/assets.go and schema.sql.
     let mut asset_keys = BTreeSet::new();
@@ -1259,6 +1276,7 @@ fn unique_filtered<F: Fn(&Record) -> bool>(
     Ok(())
 }
 fn validate_semantics(snapshot: &Snapshot) -> Result<()> {
+    project::validate_snapshot(snapshot)?;
     for r in snapshot.records("exploration_nodes") {
         let allowed: &[&str] = match r.data["kind"].as_str().unwrap_or("") {
             "begin" => &["open"],

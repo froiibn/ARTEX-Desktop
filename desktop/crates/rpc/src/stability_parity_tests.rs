@@ -625,3 +625,37 @@ fn timeout_settlement_records_confirmed_facts_and_keeps_the_intent_exhausted() {
         );
     }
 }
+
+#[test]
+fn agent_run_zero_keeps_positive_task_budget_and_bounded_settlement() {
+    for turns in [0,2] {
+        let (dir,mut router,run,context)=crate::regression::seeded();
+        let batch=artex_domain::plan("task.create",&json!({"description":"Local active clock fixture","timeout_seconds":1,"seed_first_intent":false}),&router.snapshot().unwrap(),&context).unwrap();
+        let task=batch.result["task_id"].as_str().unwrap().to_owned();router.internal_commit(batch).unwrap();
+        let s=router.snapshot().unwrap();let agent=s.get("agents",text(&s.get("agent_runs",&run).unwrap().data,"agent_id")).unwrap();
+        let mut data=agent.data.clone();data["run_seconds"]=json!(0);data["task_timeout_wrapup_max_turns"]=json!(turns);
+        let mut p=Planner::new(&s,"fixture.task.budget",&json!({}));p.put("agents",&agent.header.id,data.clone());
+        let mut task_data=s.get("tasks",&task).unwrap().data.clone();task_data["status"]=json!("running");p.put("tasks",&task,task_data);
+        let mut run_data=s.get("agent_runs",&run).unwrap().data.clone();run_data["task_id"]=json!(task);run_data["conversation_id"]=Value::Null;run_data["deadline_at"]=artex_domain::run_limits::agent_run_deadline(&data,Utc::now()).unwrap();p.put("agent_runs",&run,run_data);
+        router.internal_commit(p.done(json!({}))).unwrap();
+        // A pending request keeps the real tick on the timer path without a
+        // fabricated model completion or a credential/provider dependency.
+        let mut runtime=state(1);runtime.in_flight=true;router.runtime.runs.insert(run.clone(),runtime);
+        router.runtime_tick().unwrap();
+        assert_eq!(router.snapshot().unwrap().get("agent_runs",&run).unwrap().data["state"],"running");
+        std::thread::sleep(Duration::from_millis(1200));
+        let before=Utc::now();router.runtime_tick().unwrap();let after=Utc::now();
+        let s=router.snapshot().unwrap();assert_eq!(s.get("tasks",&task).unwrap().data["status"],"timeout");
+        let ended=s.get("agent_runs",&run).unwrap();assert!(ended.data["deadline_at"].is_null());assert_eq!(ended.data["state"],"failed");
+        let children=s.records("agent_runs").into_iter().filter(|r|r.data["parent_run_id"]==run).collect::<Vec<_>>();
+        assert_eq!(children.len(),if turns==0{0}else{1});
+        if let Some(child)=children.first() {
+            assert_eq!(child.data["purpose"],"task_timeout_wrapup");
+            let deadline=chrono::DateTime::parse_from_rfc3339(child.data["deadline_at"].as_str().unwrap()).unwrap();
+            assert!(deadline>=before+ChronoDuration::seconds(120)-ChronoDuration::milliseconds(1)&&deadline<=after+ChronoDuration::seconds(120));
+        }
+        router.store.take().unwrap().checkpoint().unwrap();
+        let reopened=Store::open_read_only(&dir.path().join("store")).unwrap();
+        assert_eq!(reopened.snapshot().get("agent_runs",&run),Some(ended));
+    }
+}

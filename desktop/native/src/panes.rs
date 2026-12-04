@@ -38,7 +38,25 @@ mod site_report;
 #[path = "chat_column_tests.rs"]
 mod chat_column_tests;
 
+// Reading width is a presentation choice; the transcript viewport remains full
+// pane width so scrolling in the gutters and dragging the edge scrollbar work.
+const CHAT_READING_WIDTH: f32 = 1040.0;
+const CHAT_HORIZONTAL_MARGIN: f32 = 20.0;
+fn chat_reading_rect(bounds: egui::Rect, center_x: f32) -> egui::Rect {
+    // Keep the same center when a non-floating scrollbar occupies the right
+    // edge. Symmetric room also keeps narrow message cards inside its clip.
+    let half = ((center_x - bounds.left()).min(bounds.right() - center_x)
+        - CHAT_HORIZONTAL_MARGIN).max(0.0).min(CHAT_READING_WIDTH / 2.0);
+    egui::Rect::from_min_max(
+        egui::pos2(center_x - half, bounds.top()),
+        egui::pos2(center_x + half, bounds.bottom()),
+    )
+}
+
 pub enum Effect {
+    Project(artex_core::project::Mutation),
+    ProjectPinned {action:artex_core::project::Mutation,expected:Vec<Expected>},
+    ProjectBody {report_id:String,body:Value,offset:u64},
     AgentMonitor {
         target: MonitorTarget,
         token: String,
@@ -227,6 +245,7 @@ pub struct Panes {
     creation: task_creation::TaskCreation,
     pub task_tab: usize,
     site_report: site_report::SiteReportState,
+    finding_report_owner: Option<(String,String,String)>,
     pub scope_kind: String,
     pub scope_value: String,
     pub scope_reason: String,
@@ -505,6 +524,7 @@ impl Default for Panes {
             creation: task_creation::TaskCreation::default(),
             task_tab: 0,
             site_report: site_report::SiteReportState::default(),
+            finding_report_owner: None,
             scope_kind: "subdomain".into(),
             scope_value: String::new(),
             scope_reason: String::new(),
@@ -1442,22 +1462,16 @@ impl Panes {
     ) {
         #[cfg(all(test, windows))]
         TOOL_RESULT_OBSERVATIONS.with(|items| items.borrow_mut().clear());
-        // Center one shared reading column, including the composer and the new
-        // conversation form. Narrow windows keep their full available width;
-        // the original height measurement and scrolling still own vertical space.
+        if selected.is_some() || task.is_some() {
+            self.chat_contents(ui, snapshot, selected, task, effects);
+            return;
+        }
+        // Creation has no transcript viewport; retain its centered form.
         let available = ui.available_rect_before_wrap();
-        const READING_COLUMN_WIDTH: f32 = 860.0;
-        let width = available.width().min(READING_COLUMN_WIDTH);
-        let column = egui::Rect::from_min_max(
-            egui::pos2(available.center().x - width / 2.0, available.top()),
-            egui::pos2(available.center().x + width / 2.0, available.bottom()),
-        );
-        let mut content = ui.new_child(
-            egui::UiBuilder::new()
-                .id_salt("chat-reading-column")
-                .max_rect(column)
-                .layout(egui::Layout::top_down(egui::Align::Min)),
-        );
+        let mut content = ui.new_child(egui::UiBuilder::new()
+            .id_salt("chat-reading-column")
+            .max_rect(chat_reading_rect(available,available.center().x))
+            .layout(egui::Layout::top_down(egui::Align::Min)));
         self.chat_contents(&mut content, snapshot, selected, task, effects);
         ui.advance_cursor_after_rect(content.min_rect());
     }
@@ -1506,7 +1520,14 @@ impl Panes {
             }
             return;
         }
-        let header_top = ui.cursor().top();
+        let available = ui.available_rect_before_wrap();
+        let mut header_ui=ui.new_child(egui::UiBuilder::new()
+            .id_salt("chat-header-column")
+            .max_rect(chat_reading_rect(available,available.center().x))
+            .layout(egui::Layout::top_down(egui::Align::Min)));
+        let header_top = header_ui.cursor().top();
+        {
+        let ui=&mut header_ui;
         ui.horizontal_wrapped(|ui| {
             let title = selected
                 .map(display_name)
@@ -1557,7 +1578,7 @@ impl Panes {
             .records("agent_runs")
             .into_iter()
             .filter(|r| {
-                selected.is_some_and(|c| r.data["conversation_id"] == c.header.id)
+                selected.is_some_and(|c| artex_core::project::conversation_owns_run(snapshot, r, &c.header.id))
                     || task.is_some_and(|id| r.data["task_id"] == id)
             })
             .collect::<Vec<_>>();
@@ -1584,8 +1605,12 @@ impl Panes {
                 ui.small(text(&conversation.data, "agent_key"));
             }
         });
+        }
+        ui.advance_cursor_after_rect(header_ui.min_rect());
         let header_height = (ui.cursor().top() - header_top).max(0.0);
-        let compact_composer = ui.available_height() < 460.0 || ui.available_width() < 500.0;
+        let available = ui.available_rect_before_wrap();
+        let width = chat_reading_rect(available,available.center().x).width();
+        let compact_composer = ui.available_height() < 460.0 || width < 500.0;
         let dense_composer = ui.available_height() < 300.0;
         let send_shortcut = if ui.ctx().os() == egui::os::OperatingSystem::Mac {
             "⌘+Enter"
@@ -1599,7 +1624,6 @@ impl Panes {
             .unwrap_or("")
             .to_owned();
         let geometry_scope = format!("{}:{}", snapshot.workspace_id, attachment_scope);
-        let width = ui.available_width();
         let measured = self
             .flow
             .composer_measurement
@@ -1622,9 +1646,10 @@ impl Panes {
                 .bottom()
                 .max(body_rect.top() + composer_height + 88.0),
         );
+        let reading = chat_reading_rect(body_rect,body_rect.center().x);
         let composer_rect = egui::Rect::from_min_max(
-            egui::pos2(body_rect.left(), body_rect.bottom() - composer_height),
-            body_rect.right_bottom(),
+            egui::pos2(reading.left(), body_rect.bottom() - composer_height),
+            reading.right_bottom(),
         );
         let transcript_rect = egui::Rect::from_min_max(
             body_rect.left_top(),
@@ -1645,12 +1670,20 @@ impl Panes {
             .auto_shrink([false, false])
             .max_height(transcript_rect.height())
             .show(&mut transcript_ui, |ui| {
+                // Only the messages are constrained. The parent scroll area
+                // still receives wheel input across the full pane width.
+                let mut messages = ui.new_child(egui::UiBuilder::new()
+                    .id_salt("chat-message-column")
+                    .max_rect(chat_reading_rect(ui.available_rect_before_wrap(),transcript_rect.center().x))
+                    .layout(egui::Layout::top_down(egui::Align::Min)));
+                {
+                let ui=&mut messages;
                 let projection = selected.and_then(|c| self.flow.history.get(&c.header.id));
                 if let Some(items) = projection.and_then(|v| v["items"].as_array()) {
                     for item in items {
                         let id = text(item, "seq");
                         if let Some(entry) = snapshot.get("conversation_activities", id) {
-                            transcript(ui, entry);
+                            project_message_label(ui,snapshot,entry);transcript(ui, entry);
                         } else {
                             message_ui(ui, id, item, text(item, "ts"));
                         }
@@ -1682,7 +1715,7 @@ impl Panes {
                             .then(a.header.commit_seq.cmp(&b.header.commit_seq))
                     });
                     for entry in entries {
-                        transcript(ui, entry);
+                        project_message_label(ui,snapshot,entry);transcript(ui, entry);
                     }
                 }
                 // Keep questions inside the scrollable transcript so a small
@@ -1696,11 +1729,13 @@ impl Panes {
                         && if let Some(task_id) = task {
                             run.data["task_id"] == task_id
                         } else {
-                            selected.is_some_and(|c| run.data["conversation_id"] == c.header.id)
+                            selected.is_some_and(|c| artex_core::project::conversation_owns_run(snapshot, run, &c.header.id))
                         }
                 }) {
                     self.pending_questions(ui, snapshot, run, effects);
                 }
+                }
+                ui.advance_cursor_after_rect(messages.min_rect());
             });
         let mut composer_ui = ui.new_child(
             egui::UiBuilder::new()
@@ -1940,6 +1975,22 @@ impl Panes {
         };
         ui.heading(display_name(f));
         details(ui, f);
+        if f.data["report"]["blob"].is_object() {
+            // Reuse the existing body reader, but retire its parent token when
+            // the selected finding/version changes so late evidence cannot win.
+            let owner=(snapshot.workspace_id.clone(),f.header.id.clone(),f.header.version.clone());
+            if self.finding_report_owner.as_ref()!=Some(&owner) {
+                self.finding_report_owner=Some(owner);
+                self.projection.remove("ui.getFinding");
+                self.flow.latest.remove("ui.getFinding");
+                self.flow.bodies.retain(|_,body|body.method!="ui.getFinding");
+            }
+            if self.projection.contains_key("ui.getFinding") {
+                self.projection_body(ui,effects,"ui.getFinding",vec!["report".into()],"발견 보고서");
+            } else if ui.button("발견 보고서 불러오기").clicked() {
+                self.request(effects,"ui.getFinding",json!({"id":f.header.id}),false);
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt("finding_status")
                 .selected_text(&self.selected_status)
@@ -2316,7 +2367,7 @@ fn chat_can_stop(s: &Snapshot, conversation: Option<&str>, task: Option<&str>) -
     s.records("agent_runs").into_iter().any(|run| {
         cancellable_run(run)
             && if let Some(id) = conversation {
-                run.data["conversation_id"] == id
+                artex_core::project::conversation_owns_run(s, run, id)
             } else if let Some(id) = task {
                 run.data["task_id"] == id
                     && run.data["intent_id"].is_null()
@@ -2454,7 +2505,7 @@ pub fn details(ui: &mut egui::Ui, record: &Record) {
         .striped(true)
         .show(ui, |ui| {
             for (key, value) in record.data.as_object().into_iter().flat_map(|o| o.iter()) {
-                if value.is_null() || key == "id" {
+                if value.is_null() || key == "id" || (record.header.collection == "findings" && key == "report") {
                     continue;
                 }
                 ui.label(key);
@@ -2476,6 +2527,15 @@ pub fn details(ui: &mut egui::Ui, record: &Record) {
                 ui.end_row();
             }
         });
+    if record.header.collection == "findings" {
+        let report=&record.data["report"];
+        if let Some(source)=report.as_str().or_else(||report["text"].as_str()).filter(|s|!s.is_empty()) {
+            ui.separator(); ui.heading("발견 보고서");
+            crate::markdown::report(ui,source);
+        } else if report["blob"].is_object() {
+            ui.weak("발견 보고서의 큰 본문은 아래에서 불러올 수 있습니다.");
+        }
+    }
 }
 pub fn read_value(ui: &mut egui::Ui, value: &Value) {
     match value {
@@ -2619,7 +2679,7 @@ fn transcript_parts(data: &Value) -> Vec<TranscriptPart> {
     }
     let visible = envelope
         .as_ref()
-        .and_then(|e| e["text"].as_str())
+        .and_then(|e| e["display_text"].as_str().or_else(||e["text"].as_str()))
         .map(str::to_owned)
         .unwrap_or_else(|| {
             if raw.is_empty() {
@@ -2886,7 +2946,7 @@ impl Panes {
         self.flow.history_latest.insert(id, token.clone());
         params["_pane_token"] = json!(token);
     }
-    fn invalidate_history(&mut self, ids: &[String]) {
+    pub(crate) fn invalidate_history(&mut self, ids: &[String]) {
         for id in ids {
             // An empty authoritative projection also prevents the old snapshot
             // from rendering removed activities while its refresh is pending.
@@ -3099,6 +3159,8 @@ impl Panes {
             if ui.button(format!("{label} 본문 불러오기")).clicked() {
                 self.load_body(effects, method, path, body);
             }
+        } else if method=="ui.getFinding" && path==["report"] {
+            crate::markdown::report(ui,&body_text(&body));
         } else {
             let mut text = body_text(&body);
             ui.add(
@@ -8638,3 +8700,5 @@ mod management_geometry_tests {
         assert_eq!(s, original);
     }
 }
+
+fn project_message_label(ui:&mut egui::Ui,s:&Snapshot,entry:&Record){if !visible_activity(text(&entry.data,"kind")){return;}if let Some(target)=entry.data["project_target_id"].as_str().and_then(|id|s.get("analysis_targets",id)){ui.small(RichText::new(format!("분석 대상 · {} · {}",display_name(target),text(&target.data,"canonical_address"))).color(crate::theme::accent(ui)));}}

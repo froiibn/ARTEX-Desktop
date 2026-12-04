@@ -60,7 +60,15 @@ for (const s of Object.values(rpc.methods)) checkSchema(s,rpc.$defs);
 for (const s of Object.values(rpc.results)) checkSchema(s,rpc.$defs);
 for (const t of tools.tools) { checkSchema(t.input_schema); checkSchema(t.desktop_input_schema); }
 unique(collections.collections.map(x=>x.collection),'collection registry');
-for (const c of collections.collections) if (c.kind!=='read_projection') assert.ok(entities.$defs[c.schema],c.collection+' schema');
+const projectTargets=read('project-target.v1.schema.json');
+assert.deepEqual(Object.keys(projectTargets.tool_categories).sort(),tools.tools.map(tool=>tool.name).sort(),'Native target categories must cover all original tools');
+for(const category of Object.values(projectTargets.tool_categories))assert.ok(['analysis','context','configuration'].includes(category));
+const mergedDefs=structuredClone({...entities.$defs,...projectTargets.$defs});
+for(const [collection,fields] of Object.entries(projectTargets.extensions)){assert.ok(mergedDefs[collection]);Object.assign(mergedDefs[collection].properties.data.properties,fields);checkSchema(mergedDefs[collection],mergedDefs);}
+for(const s of Object.values(projectTargets.$defs)) checkSchema(s,mergedDefs);
+const projectSchema=collection=>mergedDefs[collections.collections.find(row=>row.collection===collection)?.schema];
+for(const key of [...projectTargets.foreign_keys,...projectTargets.unique_keys]){const schema=projectSchema(key.collection);assert.ok(schema,key.collection);const data=schema.properties.data??schema;for(const column of key.columns)assert.ok(data.properties[column],key.collection+'.'+column);if(key.target)assert.ok(projectSchema(key.target),key.target);}
+for (const c of collections.collections) if (c.kind!=='read_projection') assert.ok(mergedDefs[c.schema],c.collection+' schema');
 function valid(s,value,defs,label) { const v=checkSchema(s,defs); assert.ok(v(value),label+': '+JSON.stringify(v.errors)); }
 function invalid(s,value,defs,label) { const v=checkSchema(s,defs); assert.ok(!v(value),label+' unexpectedly accepted'); }
 valid(storage.$defs.Project,examples.project,storage.$defs,'project');
@@ -146,6 +154,11 @@ for (const enabled of [false,true]) {
 for(const value of ['true',1,null]) invalid(rpc.methods['ui.setSettings'],{patch:{approval_bypass:value}},rpc.$defs,'bypass rejects nonboolean');
 invalid(rpc.methods['ui.setSettings'],{patch:{approval_bypas:true}},rpc.$defs,'bypass rejects misspelled settings');
 function commonRef(n) { return {$ref:'#/$defs/'+n}; }
+// Optional native setup additions keep old callers valid and reject plaintext.
+const setupProfile={name:'Fixture',format:'anthropic',model:'fixture',api_key:{secret_ref:'secret_'+'a'.repeat(32),hint:'fixture'}};
+valid(rpc.methods['ui.saveLLMProfile'],{p:{...setupProfile,make_default:true}},rpc.$defs,'atomic model setup');
+valid(rpc.methods['ui.testLLM'],{provider:'anthropic',model:'fixture',base_url:'',api_key:setupProfile.api_key,candidate:setupProfile,probe_tools:true},rpc.$defs,'draft tool-capability probe');
+invalid(rpc.methods['ui.testLLM'],{provider:'anthropic',model:'fixture',base_url:'',api_key:setupProfile.api_key,candidate:{...setupProfile,api_key:'plaintext'}},rpc.$defs,'draft key must be a sealed reference');
 const vector = read('journal-vector.v1.json'), frame=Buffer.from(vector.frame_hex,'hex');
 assert.equal(frame.subarray(0,8).toString(),'ARTEXJ01'); assert.equal(frame.readUInt16LE(8),1); assert.equal(frame.readUInt16LE(10),0);
 assert.equal(frame.readUInt32LE(12),vector.payload_length); assert.equal(frame.readBigUInt64LE(16).toString(),vector.seq);

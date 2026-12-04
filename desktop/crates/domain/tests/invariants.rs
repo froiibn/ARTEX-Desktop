@@ -5053,3 +5053,59 @@ fn canonical_spawn_delete_host_custom_config_and_fact_page_match_source_operatio
         "INVALID_PARAMS"
     );
 }
+
+#[test]
+fn agent_run_zero_deadlines_for_conversation_and_task_chat_survive_reopen() {
+    for seconds in [0, 37] {
+        for method in ["conversation.send", "chat.send"] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut st = Store::create(dir.path(), "Run limit fixture").unwrap();
+            let c = ctx();
+            raw_put(&mut st, "agents", "agent", json!({"key":"auto","enabled":true,"run_seconds":seconds}));
+            raw_put(&mut st, "agents", "agent", json!({"key":"mainagent","enabled":true,"run_seconds":seconds}));
+            raw_put(&mut st, "llm_profiles", "profile", json!({"name":"Fixture","model":"fixture","is_default":true,"api_key":{"secret_ref":new_id("secret"),"hint":"fixture"}}));
+            let params = if method == "conversation.send" {
+                let conv=apply(&mut st,"conversation.create",json!({"agent_key":"auto"}),&c)["id"].clone();
+                json!({"id":conv,"message":"Local limit check"})
+            } else {
+                let task=apply(&mut st,"task.create",json!({"description":"Local limit check","seed_first_intent":false}),&c)["task_id"].clone();
+                json!({"task_id":task,"message":"Local limit check"})
+            };
+            let before=chrono::Utc::now();
+            apply(&mut st,method,params,&c);
+            let after=chrono::Utc::now();
+            let saved=st.snapshot().records("agent_runs")[0].clone();
+            if seconds == 0 {
+                assert!(saved.data["deadline_at"].is_null(), "{method}: zero must not create a deadline: {:?}",saved.data);
+            } else {
+                let deadline=chrono::DateTime::parse_from_rfc3339(saved.data["deadline_at"].as_str().unwrap()).unwrap();
+                assert!(deadline>=before+chrono::Duration::seconds(seconds)-chrono::Duration::milliseconds(1));
+                assert!(deadline<=after+chrono::Duration::seconds(seconds));
+            }
+            st.checkpoint().unwrap();drop(st);
+            let reopened=Store::open_read_only(dir.path()).unwrap();
+            assert_eq!(reopened.snapshot().get("agent_runs",&saved.header.id),Some(&saved));
+        }
+    }
+}
+
+#[test]
+fn llm_profile_save_default_is_atomic_cas_guarded_and_reopens_without_ui_intent_fields() {
+    let dir=tempfile::tempdir().unwrap();let mut store=Store::create(dir.path(),"Atomic model setup").unwrap();let c=ctx();
+    let command=|store:&mut Store,m:&str,p:Value| {
+        let snapshot=store.snapshot();let mut batch=artex_domain::configuration_ui::plan(m,&p,&snapshot,&c).unwrap();
+        artex_domain::augment_expected(&mut batch,&snapshot).unwrap();batch.command_id=new_id("command");store.commit(batch).unwrap().result
+    };
+    let definition=|name:&str|json!({"name":name,"format":"anthropic","model":"fixture-model","api_key":{"secret_ref":new_id("secret"),"hint":"fixture"}});
+    let original=command(&mut store,"ui.saveLLMProfile",json!({"p":definition("Original")}))["id"].as_str().unwrap().to_owned();
+    command(&mut store,"ui.activateLLMProfile",json!({"id":original}));
+    let mut bad=definition("Missing key");bad["api_key"]=Value::Null;bad["make_default"]=json!(true);
+    let before=store.snapshot();assert_eq!(artex_domain::configuration_ui::plan("ui.saveLLMProfile",&json!({"p":bad}),&before,&c).unwrap_err().code,"INVALID_PARAMS");assert_eq!(store.snapshot().commit_seq,before.commit_seq);
+    let mut next=definition("Next");next["make_default"]=json!(true);
+    let mut stale=artex_domain::configuration_ui::plan("ui.saveLLMProfile",&json!({"p":next}),&store.snapshot(),&c).unwrap();artex_domain::augment_expected(&mut stale,&store.snapshot()).unwrap();stale.command_id=new_id("command");
+    let mut edit=definition("Original edited");edit["id"]=json!(original);command(&mut store,"ui.saveLLMProfile",json!({"p":edit}));
+    assert_eq!(store.commit(stale).unwrap_err().code,"VERSION_CONFLICT");assert_eq!(store.snapshot().records("llm_profiles").len(),1);assert_eq!(store.snapshot().get("llm_profiles",&original).unwrap().data["is_default"],true);
+    let before=store.snapshot().commit_seq;let next=command(&mut store,"ui.saveLLMProfile",json!({"p":next}))["id"].as_str().unwrap().to_owned();
+    let saved=store.snapshot();assert_eq!(saved.commit_seq,before+1);assert_eq!(saved.get("llm_profiles",&original).unwrap().data["is_default"],false);assert_eq!(saved.get("llm_profiles",&next).unwrap().data["is_default"],true);assert!(saved.records("llm_profiles").iter().all(|r|r.data.get("make_default").is_none()));
+    store.checkpoint().unwrap();drop(store);let reopened=Store::open_read_only(dir.path()).unwrap();assert_eq!(reopened.snapshot().get("llm_profiles",&next),saved.get("llm_profiles",&next));
+}

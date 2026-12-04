@@ -1,0 +1,1054 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:artex:project-target:1",
+  "$defs": {
+    "analysis_targets": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^target_[0-9a-f]{32}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "domain",
+            "ip"
+          ]
+        },
+        "canonical_address": {
+          "type": "string"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "network_zone": {
+          "type": "string"
+        },
+        "lifecycle": {
+          "type": "string",
+          "enum": [
+            "active",
+            "archived"
+          ]
+        },
+        "inclusion": {
+          "type": "string",
+          "enum": [
+            "discovered",
+            "included",
+            "excluded"
+          ]
+        },
+        "scope_policy": {
+          "type": "object"
+        },
+        "scope_revision": {
+          "$ref": "#/$defs/UInt64"
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "user",
+            "discovery"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "canonical_address",
+        "display_name",
+        "network_zone",
+        "lifecycle",
+        "inclusion",
+        "scope_policy",
+        "scope_revision",
+        "origin"
+      ],
+      "additionalProperties": false
+    },
+    "target_observations": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^targetobservation_[0-9a-f]{32}$"
+        },
+        "target_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^target_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "intended_target_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^target_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "check",
+            "dns",
+            "service",
+            "asset",
+            "fact",
+            "job_terminal",
+            "metadata"
+          ]
+        },
+        "supersedes_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^targetobservation_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "observed_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "source_task_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^task_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_run_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^run_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool_invocation_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^invocation_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "asset_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^asset_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "related_target_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^target_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_snapshot": {
+          "type": "object"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "observed",
+            "completed",
+            "failed",
+            "skipped",
+            "inconclusive"
+          ]
+        },
+        "actual_scope": {
+          "type": "object"
+        },
+        "payload": {
+          "$ref": "#/$defs/Body"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Body"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "target_id",
+        "intended_target_id",
+        "kind",
+        "supersedes_id",
+        "observed_at",
+        "source_task_id",
+        "source_run_id",
+        "tool_invocation_id",
+        "asset_id",
+        "related_target_id",
+        "source_snapshot",
+        "outcome",
+        "actual_scope",
+        "payload",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "analysis_batches": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^analysisbatch_[0-9a-f]{32}$"
+        },
+        "conversation_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^conversation_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_snapshot": {
+          "type": "object"
+        },
+        "selected_target_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^target_[0-9a-f]{32}$"
+          }
+        },
+        "scope_snapshots": {
+          "type": "object"
+        },
+        "instruction": {
+          "$ref": "#/$defs/Body"
+        },
+        "check_plan": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Body"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "admitted",
+            "queued",
+            "running",
+            "waiting",
+            "completed",
+            "partial",
+            "failed",
+            "cancelled",
+            "recovery_required"
+          ]
+        },
+        "requested_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "conversation_id",
+        "source_message_id",
+        "source_snapshot",
+        "selected_target_ids",
+        "scope_snapshots",
+        "instruction",
+        "check_plan",
+        "state",
+        "requested_at"
+      ],
+      "additionalProperties": false
+    },
+    "analysis_task_contexts": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^taskcontext_[0-9a-f]{32}$"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^task_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin_task_id": {
+          "type": "string",
+          "pattern": "^task_[0-9a-f]{32}$"
+        },
+        "batch_id": {
+          "type": "string",
+          "pattern": "^analysisbatch_[0-9a-f]{32}$"
+        },
+        "target_id": {
+          "type": "string",
+          "pattern": "^target_[0-9a-f]{32}$"
+        },
+        "conversation_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^conversation_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scope_snapshot": {
+          "type": "object"
+        },
+        "scope_digest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "parent_context_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^taskcontext_[0-9a-f]{32}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "task_id",
+        "origin_task_id",
+        "batch_id",
+        "target_id",
+        "conversation_id",
+        "scope_snapshot",
+        "scope_digest",
+        "parent_context_id"
+      ],
+      "additionalProperties": false
+    },
+    "finding_targets": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^findingtarget_[0-9a-f]{32}$"
+        },
+        "finding_id": {
+          "type": "string",
+          "pattern": "^finding_[0-9a-f]{32}$"
+        },
+        "target_id": {
+          "type": "string",
+          "pattern": "^target_[0-9a-f]{32}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "in_progress",
+            "confirmed",
+            "resolved",
+            "fixed",
+            "false_positive",
+            "ignored",
+            "duplicate",
+            "risk_accepted"
+          ]
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "affected_location": {
+          "type": "string"
+        },
+        "evidence_version": {
+          "$ref": "#/$defs/UInt64"
+        },
+        "report_evidence_version": {
+          "$ref": "#/$defs/UInt64"
+        },
+        "report": {
+          "$ref": "#/$defs/Body"
+        },
+        "source_observation_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^targetobservation_[0-9a-f]{32}$"
+          }
+        },
+        "evidence": {
+          "$ref": "#/$defs/Body"
+        }
+      },
+      "required": [
+        "id",
+        "finding_id",
+        "target_id",
+        "status",
+        "severity",
+        "affected_location",
+        "evidence_version",
+        "report_evidence_version",
+        "report",
+        "source_observation_ids",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "target_reports": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^targetreport_[0-9a-f]{32}$"
+        },
+        "target_id": {
+          "type": "string",
+          "pattern": "^target_[0-9a-f]{32}$"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "building",
+            "published",
+            "failed",
+            "cancelled",
+            "interrupted"
+          ]
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UInt64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_read_seq": {
+          "$ref": "#/$defs/UInt64"
+        },
+        "captured_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "published_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scope_snapshot": {
+          "type": "object"
+        },
+        "manifest": {
+          "$ref": "#/$defs/Body"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Body"
+          }
+        },
+        "markdown": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Body"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Body"
+          }
+        },
+        "digest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "target_id",
+        "state",
+        "revision",
+        "source_read_seq",
+        "captured_at",
+        "published_at",
+        "scope_snapshot",
+        "manifest",
+        "sections",
+        "markdown",
+        "evidence",
+        "digest",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "collections": [
+    {
+      "collection": "analysis_targets",
+      "schema": "analysis_targets",
+      "id_prefix": "target",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
+    },
+    {
+      "collection": "target_observations",
+      "schema": "target_observations",
+      "id_prefix": "targetobservation",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
+    },
+    {
+      "collection": "analysis_batches",
+      "schema": "analysis_batches",
+      "id_prefix": "analysisbatch",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
+    },
+    {
+      "collection": "analysis_task_contexts",
+      "schema": "analysis_task_contexts",
+      "id_prefix": "taskcontext",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
+    },
+    {
+      "collection": "finding_targets",
+      "schema": "finding_targets",
+      "id_prefix": "findingtarget",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
+    },
+    {
+      "collection": "target_reports",
+      "schema": "target_reports",
+      "id_prefix": "targetreport",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
+    }
+  ],
+  "foreign_keys": [
+    {
+      "collection": "target_observations",
+      "columns": [
+        "target_id"
+      ],
+      "target": "analysis_targets",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT"
+    },
+    {
+      "collection": "target_observations",
+      "columns": [
+        "intended_target_id"
+      ],
+      "target": "analysis_targets",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT"
+    },
+    {
+      "collection": "target_observations",
+      "columns": [
+        "related_target_id"
+      ],
+      "target": "analysis_targets",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT"
+    },
+    {
+      "collection": "target_observations",
+      "columns": [
+        "source_task_id"
+      ],
+      "target": "tasks",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    },
+    {
+      "collection": "target_observations",
+      "columns": [
+        "source_run_id"
+      ],
+      "target": "agent_runs",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    },
+    {
+      "collection": "target_observations",
+      "columns": [
+        "tool_invocation_id"
+      ],
+      "target": "tool_invocations",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    },
+    {
+      "collection": "target_observations",
+      "columns": [
+        "asset_id"
+      ],
+      "target": "assets",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    },
+    {
+      "collection": "target_observations",
+      "columns": [
+        "supersedes_id"
+      ],
+      "target": "target_observations",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    },
+    {
+      "collection": "analysis_batches",
+      "columns": [
+        "conversation_id"
+      ],
+      "target": "conversations",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    },
+    {
+      "collection": "analysis_task_contexts",
+      "columns": [
+        "task_id"
+      ],
+      "target": "tasks",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    },
+    {
+      "collection": "analysis_task_contexts",
+      "columns": [
+        "batch_id"
+      ],
+      "target": "analysis_batches",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT"
+    },
+    {
+      "collection": "analysis_task_contexts",
+      "columns": [
+        "target_id"
+      ],
+      "target": "analysis_targets",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT"
+    },
+    {
+      "collection": "analysis_task_contexts",
+      "columns": [
+        "conversation_id"
+      ],
+      "target": "conversations",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    },
+    {
+      "collection": "analysis_task_contexts",
+      "columns": [
+        "parent_context_id"
+      ],
+      "target": "analysis_task_contexts",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    },
+    {
+      "collection": "finding_targets",
+      "columns": [
+        "finding_id"
+      ],
+      "target": "findings",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "CASCADE"
+    },
+    {
+      "collection": "finding_targets",
+      "columns": [
+        "target_id"
+      ],
+      "target": "analysis_targets",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT"
+    },
+    {
+      "collection": "target_reports",
+      "columns": [
+        "target_id"
+      ],
+      "target": "analysis_targets",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT"
+    },
+    {
+      "collection": "finding_retests",
+      "columns": [
+        "target_id"
+      ],
+      "target": "analysis_targets",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT"
+    },
+    {
+      "collection": "finding_retests",
+      "columns": [
+        "finding_target_link_id"
+      ],
+      "target": "finding_targets",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    },
+    {
+      "collection": "finding_traffic_bindings",
+      "columns": [
+        "target_id"
+      ],
+      "target": "analysis_targets",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT"
+    },
+    {
+      "collection": "conversation_activities",
+      "columns": [
+        "project_target_id"
+      ],
+      "target": "analysis_targets",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT"
+    },
+    {
+      "collection": "conversation_activities",
+      "columns": [
+        "project_batch_id"
+      ],
+      "target": "analysis_batches",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "RESTRICT"
+    },
+    {
+      "collection": "conversation_activities",
+      "columns": [
+        "project_run_id"
+      ],
+      "target": "agent_runs",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    },
+    {
+      "collection": "analysis_batches",
+      "columns": [
+        "source_message_id"
+      ],
+      "target": "conversation_activities",
+      "target_columns": [
+        "id"
+      ],
+      "on_delete": "SET NULL"
+    }
+  ],
+  "unique_keys": [
+    {
+      "collection": "analysis_targets",
+      "columns": [
+        "kind",
+        "canonical_address",
+        "network_zone"
+      ]
+    },
+    {
+      "collection": "analysis_task_contexts",
+      "columns": [
+        "task_id"
+      ]
+    },
+    {
+      "collection": "finding_targets",
+      "columns": [
+        "finding_id",
+        "target_id"
+      ]
+    },
+    {
+      "collection": "target_reports",
+      "columns": [
+        "target_id",
+        "revision"
+      ]
+    }
+  ],
+  "extensions": {
+    "conversations": {
+      "project_target_defaults": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^target_[0-9a-f]{32}$"
+        }
+      }
+    },
+    "finding_retests": {
+      "target_id": {
+        "type": "string",
+        "pattern": "^target_[0-9a-f]{32}$"
+      },
+      "finding_target_link_id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^findingtarget_[0-9a-f]{32}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "finding_traffic_bindings": {
+      "target_id": {
+        "type": "string",
+        "pattern": "^target_[0-9a-f]{32}$"
+      }
+    },
+    "conversation_activities": {
+      "project_target_id": {
+        "type": "string",
+        "pattern": "^target_[0-9a-f]{32}$"
+      },
+      "project_batch_id": {
+        "type": "string",
+        "pattern": "^analysisbatch_[0-9a-f]{32}$"
+      },
+      "project_run_id": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^run_[0-9a-f]{32}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    }
+  },
+  "tool_categories": {
+    "add_company_scope": "analysis",
+    "add_hint": "analysis",
+    "add_intent": "analysis",
+    "add_task_hint": "analysis",
+    "add_task_scope": "analysis",
+    "bind_finding_traffic": "analysis",
+    "create_custom_tool": "configuration",
+    "create_mcp": "configuration",
+    "create_skill": "configuration",
+    "delete_assets_by_host": "analysis",
+    "expand_digest": "context",
+    "get_finding_retest_context": "analysis",
+    "get_finding_traffic": "analysis",
+    "get_task_graph": "context",
+    "get_task_node_detail": "context",
+    "get_task_worker_trace": "analysis",
+    "get_worker_output": "analysis",
+    "get_worker_trace": "analysis",
+    "goal_met": "analysis",
+    "graph_overview": "context",
+    "insert_assets": "analysis",
+    "kill_work": "analysis",
+    "list_assets": "context",
+    "list_companies": "context",
+    "list_facts": "context",
+    "list_findings": "context",
+    "list_goals": "context",
+    "list_llm_profiles": "context",
+    "list_task_findings": "context",
+    "list_task_worker_traces": "analysis",
+    "list_tasks": "context",
+    "list_untested_assets": "context",
+    "node_detail": "context",
+    "pause_task": "analysis",
+    "prove_goal": "analysis",
+    "record_fact": "analysis",
+    "record_finding_retest_result": "analysis",
+    "report_finding": "analysis",
+    "search_all_worker_traces": "analysis",
+    "search_task_worker_traces": "analysis",
+    "set_constraints": "analysis",
+    "set_goals": "analysis",
+    "spawn_task": "analysis",
+    "steer_work": "analysis",
+    "traffic_blob": "analysis",
+    "traffic_get": "analysis",
+    "traffic_search": "analysis",
+    "update_custom_tool": "configuration",
+    "update_finding_report": "analysis",
+    "update_mcp": "configuration",
+    "update_skill_file": "configuration",
+    "AskUserQuestion": "context",
+    "Bash": "analysis",
+    "Compress": "context",
+    "Edit": "analysis",
+    "EnterPlanMode": "context",
+    "ExecuteExtraTool": "analysis",
+    "ExitPlanMode": "context",
+    "Glob": "analysis",
+    "Grep": "analysis",
+    "LS": "analysis",
+    "Monitor": "analysis",
+    "MultiEdit": "analysis",
+    "Read": "analysis",
+    "RecallMemory": "context",
+    "RecordMemory": "context",
+    "SearchExtraTools": "context",
+    "Skill": "analysis",
+    "TaskList": "analysis",
+    "TaskOutput": "analysis",
+    "TaskStop": "analysis",
+    "TodoWrite": "context",
+    "WebFetch": "analysis",
+    "Write": "analysis",
+    "shell_close": "analysis",
+    "shell_list": "analysis",
+    "shell_open": "analysis",
+    "shell_read": "analysis",
+    "shell_send": "analysis",
+    "sleep": "context",
+    "web_search": "analysis"
+  }
+}

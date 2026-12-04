@@ -22,6 +22,8 @@ import tomllib
 from urllib.parse import quote, unquote, urlsplit
 import zipfile
 
+from native_sections import source_sections
+
 
 TARGET = "x86_64-pc-windows-gnu"
 BUNDLE_NAME = "ARTEX-Windows-x64"
@@ -235,9 +237,9 @@ def verify_package(repo: Path, result_path: Path):
     require(report.get("orderly_shutdown") is True, "Orderly application shutdown is unverified")
     require(report.get("legal_notice_window_verified") is True, "Actual packaged legal-notice window evidence is required")
     sections = report.get("rendered_sections")
-    require(isinstance(sections, list) and len(sections) == 23
-            and all(isinstance(item, str) and item for item in sections) and len(set(sections)) == 23,
-            "Exactly 23 distinct rendered sections are required")
+    # Exact names/order catch a skipped or substituted screen as inventory grows.
+    require(sections == source_sections(repo),
+            "Rendered sections must match the committed native model inventory")
     require(report.get("observed_children") == [], "Packaged native GUI must have no child processes")
     require(isinstance(report.get("observed_modules"), list), "Native GUI module evidence is missing")
     require(not any(re.search(r"WebView2Loader|\bwry\b", str(name), re.I) for name in report["observed_modules"]),
@@ -439,7 +441,7 @@ def make_payload(repo: Path, commit: str, version: str, report: dict, bundle: Pa
                                   "window_png_size": 256, "tray_png_size": 32,
                                   "provenance": "licenses/runtime/first-party-icon-resource.json"},
              "checks": {"full_native_regression": True, "packaged_self_test_exit_code": 0,
-                        "packaged_gui_exit_code": 0, "orderly_shutdown": True, "rendered_section_count": 23,
+                        "packaged_gui_exit_code": 0, "orderly_shutdown": True, "rendered_section_count": len(report["rendered_sections"]),
                         "source_archive_exact_git_blobs": source_proof["blob_count"], "native_children": 0,
                         "packaged_legal_notice_window_verified": True,
                         "packaged_executable_and_live_window_icons_verified": True,

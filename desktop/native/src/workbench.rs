@@ -30,11 +30,11 @@ fn license_text(ui: &mut egui::Ui) -> egui::scroll_area::ScrollAreaOutput<()> {
 
 fn about_contents(ui: &mut egui::Ui) {
     ui.heading("ARTEX Desktop");
-    ui.label("Rust 통합형 데스크톱 · 로컬 작업 공간");
+    ui.label("Rust 통합형 데스크톱 · 로컬 프로젝트");
     ui.label(format!("버전 {}", env!("CARGO_PKG_VERSION")));
     ui.separator();
     ui.strong("단축키");
-    ui.label(format!("{}  작업 공간 열기", shortcut("O")));
+    ui.label(format!("{}  프로젝트 열기", shortcut("O")));
     ui.label(format!(
         "{}  체크포인트 기록 (편집 초안 저장과 별개)",
         shortcut("S")
@@ -46,7 +46,7 @@ fn about_contents(ui: &mut egui::Ui) {
     // The old server self-updater must never replace a running native binary.
     // Until a signed native update channel is configured, use the matching
     // release package explicitly, including when selecting an older version.
-    ui.label("자동 업데이트는 구성되지 않았습니다. 앱을 종료한 뒤 원하는 버전의 배포 패키지로 교체하세요. 작업 공간은 별도로 보존됩니다.");
+    ui.label("자동 업데이트는 구성되지 않았습니다. 앱을 종료한 뒤 원하는 버전의 배포 패키지로 교체하세요. 프로젝트은 별도로 보존됩니다.");
     ui.hyperlink_to("앱 업데이트·이전 버전 다운로드", RELEASE_SOURCE);
     ui.separator();
     ui.strong("저작권과 라이선스");
@@ -142,7 +142,7 @@ mod legal_tests {
             "프로젝트 소스와 수정 이력",
             "릴리스별 대응 소스 다운로드",
             "원문 보기 · 앱에 포함됨",
-            "작업 공간 열기",
+            "프로젝트 열기",
             "체크포인트 기록",
         ] {
             assert!(
@@ -250,7 +250,7 @@ mod legal_tests {
                 _ => false,
             });
             shortcut_visible = output.shapes.iter().any(|shape| match &shape.shape {
-                egui::Shape::Text(text) if text.galley.text().contains("작업 공간 열기") => {
+                egui::Shape::Text(text) if text.galley.text().contains("프로젝트 열기") => {
                     viewport.contains_rect(text.visual_bounding_rect())
                         && shape.clip_rect.contains_rect(text.visual_bounding_rect())
                 }
@@ -308,14 +308,14 @@ fn workspace_buttons(ui: &mut egui::Ui, enabled: bool) -> Vec<ChromeAction> {
     ui.add_enabled_ui(enabled, |ui| {
         ui.horizontal(|ui| {
             let mut actions = vec![];
-            if theme::secondary_button(ui, "열기")
-                .on_hover_text(format!("기존 작업 공간으로 전환 · {}", shortcut("O")))
+            if theme::secondary_button(ui, "프로젝트")
+                .on_hover_text(format!("프로젝트 목록 · {}", shortcut("O")))
                 .clicked()
             {
                 actions.push(ChromeAction::Open);
             }
-            if theme::secondary_button(ui, "새 공간")
-                .on_hover_text("현재 공간을 저장·정리한 뒤 새 작업 공간을 만듭니다.")
+            if theme::secondary_button(ui, "새 프로젝트")
+                .on_hover_text("현재 공간을 저장·정리한 뒤 새 프로젝트를 만듭니다.")
                 .clicked()
             {
                 actions.push(ChromeAction::New);
@@ -360,7 +360,7 @@ pub(crate) fn compact_toolbar(
                         theme::muted(ui)
                     }),
                     |ui| {
-                        ui.label("현재 작업 공간의 내부 실행 승인 생략");
+                        ui.label("현재 프로젝트의 내부 실행 승인 생략");
                         if ui
                             .add_enabled(
                                 writable && !pending,
@@ -584,7 +584,7 @@ impl ListPreferences {
             };
         }
     }
-    fn open(&self, section: Section) -> bool {
+    pub(super) fn open(&self, section: Section) -> bool {
         if section == Section::Settings && !self.settings_records {
             return false;
         }
@@ -998,7 +998,7 @@ mod bypass_tests {
                                 .frame(theme::status_frame(&ctx.style()))
                                 .show(ctx, |ui| {
                                     ui.horizontal(|ui| {
-                                        ui.small("로컬 작업 공간");
+                                        ui.small("로컬 프로젝트");
                                         ui.separator();
                                         ui.small("저장 세대 79");
                                         ui.with_layout(
@@ -1084,7 +1084,7 @@ mod bypass_tests {
                         toolbar_rect.height() <= 48.0,
                         "compact toolbar wrapped into multiple rows: {toolbar_rect:?}"
                     );
-                    let labels = ["열기", "새 공간", "Bypass 켜짐", "목록", "관리", "상세"];
+                    let labels = ["프로젝트", "새 프로젝트", "Bypass 켜짐", "목록", "관리", "상세"];
                     let positions: Vec<_> = output
                         .shapes
                         .iter()
@@ -1262,7 +1262,7 @@ mod bypass_tests {
                         .width_range(166.0..=235.0)
                         .frame(theme::toolbar_frame(&ctx.style()))
                         .show(ctx, |ui| {
-                            ui.label("작업 공간");
+                            ui.label("프로젝트");
                         });
                     if preferences.open(Section::Chat) {
                         egui::SidePanel::left("section_object_list")
@@ -1430,7 +1430,7 @@ mod bypass_tests {
 
 fn section_icon(section: Section) -> Icon {
     match section {
-        Section::Overview => Icon::Workspace,
+        Section::Overview | Section::Targets => Icon::Workspace,
         Section::Tasks | Section::Templates | Section::Categories => Icon::Tasks,
         Section::Chat => Icon::Chat,
         Section::Assets => Icon::Workspace,
@@ -1541,6 +1541,7 @@ impl NativeApp {
         ) { self.error = Some(Error::io(error)); }
     }
     fn navigate(&mut self, section: Section) {
+        self.project_home = false;
         self.navigation_reveal = true;
         if self.section != section {
             self.section = section;
@@ -1598,7 +1599,7 @@ impl NativeApp {
                             .add_enabled(
                                 workspace_choices_enabled,
                                 egui::Button::new(format!(
-                                    "작업 공간 열기          {}",
+                                    "프로젝트 목록          {}",
                                     shortcut("O")
                                 )),
                             )
@@ -1620,7 +1621,7 @@ impl NativeApp {
                         if ui
                             .add_enabled(
                                 workspace_choices_enabled,
-                                egui::Button::new("새 작업 공간"),
+                                egui::Button::new("새 프로젝트"),
                             )
                             .clicked()
                         {
@@ -1645,7 +1646,7 @@ impl NativeApp {
                         if ui
                             .add_enabled(
                                 status.phase == ServicePhase::Ready,
-                                egui::Button::new("저장 후 작업 공간 닫기"),
+                                egui::Button::new("저장 후 프로젝트 닫기"),
                             )
                             .clicked()
                         {
@@ -1703,6 +1704,7 @@ impl NativeApp {
                         for (group, sections) in NAVIGATION_GROUPS {
                             ui.menu_button(*group, |ui| {
                                 for section in *sections {
+                                    if *section==Section::Tasks&&self.handle.view().is_some_and(|v|v.workspace.project_model_version==artex_core::project::MODEL_VERSION){continue;}
                                     if ui
                                         .selectable_label(self.section == *section, section.label())
                                         .clicked()
@@ -1771,11 +1773,10 @@ impl NativeApp {
             .frame(theme::toolbar_frame(&ctx.style()))
             .show(ctx, |ui| {
                 if self.list_preferences.compact {
-                    let workspace_name = view.as_ref().map(|view| view.generation.snapshot.records("workspace").first().map(|record| display_name(record)).unwrap_or_else(|| view.workspace.root.file_name().unwrap_or_default().to_string_lossy().into_owned()));
-                    let workspace_path = view.as_ref().map(|view| view.workspace.root.to_string_lossy().into_owned());
+                    let workspace_name = view.as_ref().map(|view| self.workspace_title(view));
                     let actions = compact_toolbar(ui, &CompactToolbarPresentation {
                         workspace_name: workspace_name.as_deref(),
-                        workspace_path: workspace_path.as_deref(),
+                        workspace_path: None,
                         read_only: view.as_ref().is_some_and(|v|v.workspace.read_only),
                         bypass: view.as_ref().map(|view| (workspace_bypass(&view.generation.snapshot),self.pending.values().any(|p|bypass_pending(p,&view.workspace.scope)),status.phase==ServicePhase::Ready&&!view.workspace.read_only)),
                         list_open: (view.is_some() && (self.section.collection().is_some() || self.section==Section::Skills) && (self.section!=Section::Settings||self.list_preferences.settings_records)).then(||self.list_preferences.open(self.section)),
@@ -1809,23 +1810,10 @@ impl NativeApp {
                     ui.separator();
                     ui.strong("ARTEX");
                     if let Some(view) = &view {
-                        let name = view
-                            .generation
-                            .snapshot
-                            .records("workspace")
-                            .first()
-                            .map(|record| display_name(record))
-                            .unwrap_or_else(|| {
-                                view.workspace
-                                    .root
-                                    .file_name()
-                                    .unwrap_or_default()
-                                    .to_string_lossy()
-                                    .into_owned()
-                            });
+                        let name = self.workspace_title(view);
                         let name_width = (ui.available_width() * 0.30).clamp(90.0, 260.0);
-                        ui.add_sized([name_width, 28.0], egui::Label::new(name).truncate())
-                            .on_hover_text(view.workspace.root.to_string_lossy());
+                        ui.add_sized([name_width, 28.0], egui::Label::new(name.clone()).truncate())
+                            .on_hover_text(name);
                         if view.workspace.read_only {
                             ui.colored_label(
                                 theme::palette(ctx.theme() == egui::Theme::Dark).warning,
@@ -1833,7 +1821,7 @@ impl NativeApp {
                             );
                         }
                     } else {
-                        ui.label("작업 공간 미선택");
+                        ui.label("프로젝트 미선택");
                     }
                     if let Some(view) = &view {
                         let enabled = workspace_bypass(&view.generation.snapshot);
@@ -1842,10 +1830,10 @@ impl NativeApp {
                         theme::badge(ui,
                             if enabled { "Bypass 켜짐" } else { "Bypass 꺼짐" },
                             if enabled { theme::BadgeTone::Warning } else { theme::BadgeTone::Neutral })
-                            .on_hover_text("현재 작업 공간의 내부 실행 승인 생략 상태");
+                            .on_hover_text("현재 프로젝트의 내부 실행 승인 생략 상태");
                         if ui.add_enabled(status.phase == ServicePhase::Ready && !view.workspace.read_only && !pending,
                             egui::Button::new(if enabled { "Bypass 끄기" } else { "Bypass 켜기" }))
-                            .on_hover_text("현재 작업 공간의 앱 내부 도구 실행 승인을 생략합니다. 읽기 전용·자산 범위·명시적 거부·계획 모드 보호는 유지됩니다.")
+                            .on_hover_text("현재 프로젝트의 앱 내부 도구 실행 승인을 생략합니다. 읽기 전용·자산 범위·명시적 거부·계획 모드 보호는 유지됩니다.")
                             .clicked() { self.toggle_workspace_bypass(view); }
                         if pending { ui.spinner(); ui.small("적용 중…"); }
                     }
@@ -1901,9 +1889,9 @@ impl NativeApp {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     let phase = match status.phase {
-                        ServicePhase::Closed => "작업 공간 미선택",
-                        ServicePhase::Opening => "작업 공간 여는 중",
-                        ServicePhase::Ready => "로컬 작업 공간",
+                        ServicePhase::Closed => "프로젝트 미선택",
+                        ServicePhase::Opening => "프로젝트 여는 중",
+                        ServicePhase::Ready => "로컬 프로젝트",
                         ServicePhase::Closing => "저장·종료 중",
                         ServicePhase::Shutdown => "종료",
                         ServicePhase::RecoveryRequired => "복구 필요",
@@ -2057,7 +2045,7 @@ impl NativeApp {
                                 self.selected.get(&self.section).and_then(Option::as_deref),
                             ));
                         } else {
-                            ui.weak("작업 공간을 열면 추가 관리를 사용할 수 있습니다.");
+                            ui.weak("프로젝트를 열면 추가 관리를 사용할 수 있습니다.");
                         }
                     }
                 });
@@ -2078,8 +2066,19 @@ impl NativeApp {
         source_submissions
     }
 
+    pub(super) fn workspace_title(&self,view:&NativeReadView)->String {
+        // Managed directory IDs are not project names. Prefer metadata/cache
+        // rather than exposing a storage basename when no workspace row exists.
+        view.generation.snapshot.records("workspace").first().map(|r|display_name(r))
+            .or_else(||self.projects.iter().find(|p|p.path==view.workspace.root).map(|p|p.name.clone()))
+            .unwrap_or_else(||crate::project_library::entry(&view.workspace.root).name)
+    }
+
     pub(super) fn draw_navigation(&mut self, ctx: &egui::Context) {
         let reveal = std::mem::take(&mut self.navigation_reveal);
+        let projects = self.projects.clone();
+        let active = self.handle.view().map(|view| view.workspace.root.clone());
+        let busy = !self.workspace_choices_enabled();
         egui::SidePanel::left("application_navigation")
             .resizable(true)
             .default_width(190.0)
@@ -2087,14 +2086,38 @@ impl NativeApp {
             .frame(theme::toolbar_frame(&ctx.style()))
             .show(ctx, |ui| {
                 ui.add_space(5.0);
+                // Scroll handles use panel colors, not the near-white text color.
+                ui.spacing_mut().scroll.foreground_color = false;
                 egui::ScrollArea::vertical()
                     .id_salt("navigation-sections")
                     .show(ui, |ui| {
+                        ui.strong("내 프로젝트");
+                        if ui.add_enabled(!busy, egui::Button::new("새 프로젝트").frame(true)
+                            .fill(theme::palette(ui.visuals().dark_mode).surface)
+                            .stroke(egui::Stroke::new(1.0_f32,theme::palette(ui.visuals().dark_mode).border))
+                            .corner_radius(8).min_size(egui::vec2(ui.available_width(),34.0))).clicked() { self.choose(true); }
+                        if ui.add_enabled(!busy,egui::Button::selectable(self.project_home,"모든 프로젝트")).clicked() { self.choose(false); }
+                        let height = if active.is_some() { (ui.available_height()*0.30).max(110.0) } else { ui.available_height() };
+                        egui::ScrollArea::vertical().id_salt("sidebar-project-library").max_height(height).show(ui,|ui| {
+                            if projects.is_empty() { ui.weak("등록된 프로젝트가 없습니다."); }
+                            for item in &projects {
+                                ui.push_id(&item.path, |ui| {
+                                    if crate::workspace_landing::sidebar_project_button(ui,item,active.as_deref()==Some(item.path.as_path()),busy).clicked() {
+                                        self.select_project(item.path.clone());
+                                    }
+                                });
+                                ui.add_space(4.0);
+                            }
+                        });
+                        if active.is_some() {
+                        ui.add_space(8.0);
+                        ui.separator();
                         for (index, (group, sections)) in NAVIGATION_GROUPS.iter().enumerate() {
                             if index == 0 {
-                                ui.small(*group);
+                                ui.small("현재 프로젝트");
                                 ui.add_space(4.0);
                                 for section in *sections {
+                                    if *section==Section::Tasks&&self.handle.view().is_some_and(|v|v.workspace.project_model_version==artex_core::project::MODEL_VERSION){continue;}
                                     if navigation_button(ui, *section, self.section == *section)
                                         .clicked()
                                     {
@@ -2113,6 +2136,7 @@ impl NativeApp {
                                     })
                                     .show(ui, |ui| {
                                         for section in *sections {
+                                    if *section==Section::Tasks&&self.handle.view().is_some_and(|v|v.workspace.project_model_version==artex_core::project::MODEL_VERSION){continue;}
                                             if navigation_button(
                                                 ui,
                                                 *section,
@@ -2125,6 +2149,7 @@ impl NativeApp {
                                         }
                                     });
                             }
+                        }
                         }
                     });
             });
@@ -2149,23 +2174,24 @@ impl NativeApp {
             .frame(theme::toolbar_frame(&ctx.style()))
             .show(ctx, |ui| {
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
+                let model_list=self.section==Section::Models;
+                let header=|ui:&mut egui::Ui| {
                     ui.strong(if self.section == Section::Settings {
                         "고급 설정 레코드".to_owned()
                     } else {
                         format!("{} 목록", self.section.label())
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add_enabled(!read_only, egui::Button::new("새 항목"))
-                            .on_hover_text("새 입력 양식 열기 · 기존 초안은 유지됩니다")
-                            .clicked()
+                        let add=if model_list {ui.add_enabled_ui(!read_only,|ui|theme::secondary_button(ui,"모델 추가")).inner}
+                            else{ui.add_enabled(!read_only,egui::Button::new("새 항목"))};
+                        if add.on_hover_text("새 입력 양식 열기 · 기존 초안은 유지됩니다").clicked()
                         {
                             self.selected.insert(self.section, None);
                             self.list_preferences.selected(self.section);
                         }
                     });
-                });
+                };
+                if model_list {ui.horizontal_wrapped(header);}else{ui.horizontal(header);}
                 ui.add_space(7.0);
                 let search = ui.add(
                     egui::TextEdit::singleline(&mut self.search)
@@ -2540,7 +2566,7 @@ mod workspace_button_tests {
 
     #[test]
     fn real_toolbar_buttons_emit_open_and_new_and_are_inert_during_transition() {
-        for (label, is_open) in [("열기", true), ("새 공간", false)] {
+        for (label, is_open) in [("프로젝트", true), ("새 프로젝트", false)] {
             let ctx = egui::Context::default();
             theme::apply(&ctx);
             let render = |enabled, events, time| {

@@ -534,10 +534,10 @@ pub(super) fn field(
         crate::theme::field_row(ui, &schema::label(key), |ui| {
             egui::ComboBox::from_id_salt((state.token, path_key(path)))
                 .width(ui.available_width())
-                .selected_text(schema::enum_label(value.as_str().unwrap_or("선택")))
+                .selected_text(schema::field_enum_label(key,value.as_str().unwrap_or("선택")))
                 .show_ui(ui, |ui| {
                     for option in choices {
-                        let label = schema::enum_label(option.as_str().unwrap_or("선택"));
+                        let label = schema::field_enum_label(key,option.as_str().unwrap_or("선택"));
                         ui.selectable_value(value, option.clone(), label);
                     }
                 });

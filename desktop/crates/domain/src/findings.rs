@@ -34,9 +34,11 @@ pub(crate) fn finish_retests(
         b.put("finding_retests", &rt.header.id, data.clone());
         if completed && data["verdict"] == "fixed" {
             let id = required(&data, "finding_id")?;
-            let mut finding = record(b.state, "findings", id)?.data.clone();
-            finding["status"] = json!("fixed");
-            b.put("findings", id, finding);
+            if let Some(link_id)=data["finding_target_link_id"].as_str(){let link=record(b.state,"finding_targets",link_id)?;let mut d=link.data.clone();d["status"]=json!("fixed");b.put("finding_targets",link_id,d);}else{
+                let mut finding = record(b.state, "findings", id)?.data.clone();
+                finding["status"] = json!("fixed");
+                b.put("findings", id, finding);
+            }
         }
     }
     Ok(())
@@ -44,6 +46,10 @@ pub(crate) fn finish_retests(
 
 fn authorize_finding(s: &Snapshot, c: &Context, f: &Value, write: bool) -> Result<()> {
     if let Some(task) = c.task_id.as_deref() {
+        if let Some(ctx)=crate::project_targets::task_context(s,task) {
+            if write{return Err(Error::new("PERMISSION_DENIED","Use target-specific finding controls instead of changing the shared canonical finding"));}
+            return if s.records("finding_targets").into_iter().any(|r|r.data["target_id"]==ctx.data["target_id"]&&r.data["finding_id"]==f["id"]){Ok(())}else{Err(Error::new("PERMISSION_DENIED","Finding is not associated with the admitted target"))};
+        }
         let owner = text(f, "task_id");
         if if write {
             owner != task
@@ -58,7 +64,7 @@ fn authorize_finding(s: &Snapshot, c: &Context, f: &Value, write: bool) -> Resul
     }
     Ok(())
 }
-fn bind(b: &mut Planner, fid: &str, refs: &[Value]) -> Result<usize> {
+fn bind(b: &mut Planner, fid: &str, refs: &[Value], target:Option<&str>) -> Result<usize> {
     let mut position = b
         .state
         .records("finding_traffic_bindings")
@@ -126,7 +132,8 @@ fn bind(b: &mut Planner, fid: &str, refs: &[Value]) -> Result<usize> {
         } else {
             b.insert("traffic_evidence_snapshots", "evidence", patch)?
         };
-        let already=b.state.records("finding_traffic_bindings").iter().any(|r|text(&r.data,"finding_id")==fid&&text(&r.data,"snapshot_id")==snap)||b.batch.changes.iter().any(|ch|matches!(ch,Change::Put{collection,data,..}if collection=="finding_traffic_bindings"&&text(data,"finding_id")==fid&&text(data,"snapshot_id")==snap));
+        let same_target=|data:&Value|target.is_none_or(|id|data["target_id"]==id);
+        let already=b.state.records("finding_traffic_bindings").iter().any(|r|text(&r.data,"finding_id")==fid&&text(&r.data,"snapshot_id")==snap&&same_target(&r.data))||b.batch.changes.iter().any(|ch|matches!(ch,Change::Put{collection,data,..}if collection=="finding_traffic_bindings"&&text(data,"finding_id")==fid&&text(data,"snapshot_id")==snap&&same_target(data)));
         if already {
             continue;
         }
@@ -135,7 +142,7 @@ fn bind(b: &mut Planner, fid: &str, refs: &[Value]) -> Result<usize> {
             immutable["unreferenced_at"] = Value::Null;
             b.put("traffic_evidence_snapshots", &snap, immutable);
         }
-        b.insert("finding_traffic_bindings","binding",json!({"finding_id":fid,"snapshot_id":snap,"role":role,"note":text(tr,"note"),"position":position}))?;
+        let binding=json!({"finding_id":fid,"snapshot_id":snap,"role":role,"note":text(tr,"note"),"position":position});let binding_id=b.insert("finding_traffic_bindings","binding",binding)?;if let Some(target)=target{let mut data=b.data("finding_traffic_bindings",&binding_id)?;data["target_id"]=json!(target);b.put("finding_traffic_bindings",&binding_id,data);}
         position += 1;
         count += 1;
     }
@@ -153,6 +160,7 @@ fn retest<'a>(s: &'a Snapshot, c: &Context) -> Result<&'a Record> {
 }
 pub fn plan(m: &str, p: &Value, s: &Snapshot, c: &Context) -> Result<CommandBatch> {
     let mut b = Planner::new(s, m, p);
+    let target=c.task_id.as_deref().and_then(|task|crate::project_targets::task_context(s,task)).and_then(|ctx|ctx.data["target_id"].as_str());
     match m {
         "report_finding" => {
             let task = task_id(p, c)?;
@@ -214,7 +222,7 @@ pub fn plan(m: &str, p: &Value, s: &Snapshot, c: &Context) -> Result<CommandBatc
                         .unwrap_or_default(),
                 );
             }
-            let count = bind(&mut b, &fid, &refs)?;
+            let count = bind(&mut b, &fid, &refs,target)?;
             if count > 0 {
                 let mut d = b.data("findings", &fid)?;
                 d["evidence_version"] = json!("1");
@@ -250,6 +258,13 @@ pub fn plan(m: &str, p: &Value, s: &Snapshot, c: &Context) -> Result<CommandBatc
                 .into_iter()
                 .find(|r| text(&r.data, "node_id") == node)
                 .ok_or_else(|| Error::new("NOT_FOUND", "finding node has no finding record"))?;
+            if let Some(ctx)=c.task_id.as_deref().and_then(|id|crate::project_targets::task_context(s,id)) {
+                let link=s.records("finding_targets").into_iter().find(|r|r.data["finding_id"]==f.header.id&&r.data["target_id"]==ctx.data["target_id"]).ok_or_else(||Error::new("PERMISSION_DENIED","Finding is not linked to this target"))?;
+                let expected=required(p,"evidence_version")?;artex_core::parse_u64(expected)?;
+                if link.data["evidence_version"]!=expected{return Err(Error::new("EVIDENCE_CONFLICT","Target evidence changed; reload before updating report"));}
+                let mut data=link.data.clone();data["report"]=artex_core::body(p["report"].as_str().ok_or_else(||Error::new("INVALID_PARAMS","report must be text"))?);data["report_evidence_version"]=json!(expected);b.put("finding_targets",&link.header.id,data);
+                return Ok(b.done(json!({"finding_id":f.header.id,"finding_node_id":node,"report_evidence_version":expected})));
+            }
             authorize_finding(s, c, &f.data, true)?;
             let expected = required(p, "evidence_version")?;
             artex_core::parse_u64(expected)?;
@@ -272,11 +287,16 @@ pub fn plan(m: &str, p: &Value, s: &Snapshot, c: &Context) -> Result<CommandBatc
         "bind_finding_traffic" => {
             let fid = required(p, "finding_id")?;
             let f = record(s, "findings", fid)?;
-            authorize_finding(s, c, &f.data, true)?;
+            if let Some(target)=target {if !s.records("finding_targets").into_iter().any(|link|link.data["finding_id"]==fid&&link.data["target_id"]==target){return Err(Error::new("PERMISSION_DENIED","Finding is outside this target association"));}}else{authorize_finding(s, c, &f.data, true)?;}
             let refs = p["traffic_refs"]
                 .as_array()
                 .ok_or_else(|| Error::new("INVALID_PARAMS", "traffic_refs required"))?;
-            let count = bind(&mut b, fid, refs)?;
+            let count = bind(&mut b, fid, refs,target)?;
+            if let Some(target)=target {
+                let link=s.records("finding_targets").into_iter().find(|r|r.data["finding_id"]==fid&&r.data["target_id"]==target).ok_or_else(||Error::new("PERMISSION_DENIED","Finding has no target association"))?;
+                let mut data=link.data.clone();if count>0{data["evidence_version"]=json!(artex_core::parse_u64(text(&data,"evidence_version"))?.checked_add(1).ok_or_else(||Error::new("SIZE_LIMIT","Evidence version exhausted"))?.to_string());b.put("finding_targets",&link.header.id,data.clone());}
+                return Ok(b.done(json!({"finding_id":fid,"added":count,"evidence_version":data["evidence_version"]})));
+            }
             let mut d = f.data.clone();
             if count > 0 {
                 let n = artex_core::parse_u64(text(&d, "evidence_version"))?

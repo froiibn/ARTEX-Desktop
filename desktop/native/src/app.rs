@@ -35,6 +35,9 @@ pub(crate) use workbench::{
 
 #[derive(Clone)]
 enum Purpose {
+    ProjectPrepare { action:artex_core::project::Mutation, expected:Vec<Expected>, pinned:NativeReadView, scope:WorkspaceScope },
+    ProjectCommand { action:artex_core::project::Mutation, scope:WorkspaceScope },
+    ProjectBody { report_id:String, body:Value, offset:u64, scope:WorkspaceScope },
     Prepare {
         method: String,
         params: Value,
@@ -149,8 +152,13 @@ pub struct NativeApp {
     forms: Forms,
     source_operations: SourceOperations,
     graph: Graph,
+    project:crate::project_ui::ProjectUi,
     pending: HashMap<NativeTicket, Purpose>,
     recent: Vec<PathBuf>,
+    projects: Vec<crate::project_library::ProjectEntry>,
+    project_home: bool,
+    project_name_focus: bool,
+    project_open_read_only: bool,
     profile: PathBuf,
     workspace_name: String,
     search: String,
@@ -233,10 +241,13 @@ impl NativeApp {
             } else {
                 egui::Theme::Light
             });
-        let recent = std::fs::read(profile.join("recent-workspaces.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        let (recent, mut library_error) = match crate::project_library::read_recent(&profile) {
+            Ok(recent) => (recent, None), Err(error) => (vec![], Some(error)),
+        };
+        let projects = match crate::project_library::load(&profile, &recent) {
+            Ok(projects) => projects,
+            Err(error) => { library_error = Some(error); vec![] },
+        };
         let mut forms = Forms::default();
         forms.set_allowed_operations(Forms::all_known_operations());
         let mut app = Self {
@@ -260,12 +271,17 @@ impl NativeApp {
             forms,
             source_operations: SourceOperations::default(),
             graph: Graph::default(),
+            project:Default::default(),
             pending: HashMap::new(),
             recent,
+            projects,
+            project_home: true,
+            project_name_focus: true,
+            project_open_read_only: false,
             profile,
-            workspace_name: "ARTEX".into(),
+            workspace_name: String::new(),
             search: String::new(),
-            error: None,
+            error: library_error,
             notices: VecDeque::new(),
             analysis_status: crate::analysis_status::StatusTracker::default(),
             analysis_notice: None,
@@ -472,7 +488,7 @@ impl NativeApp {
                 }
                 let options = OpenOptions {
                     path: path.clone(),
-                    mode: OpenMode::Existing,
+                    mode: OpenMode::ProjectExisting,
                     read_only: request.read_only,
                 };
                 if self.handle.status().phase == ServicePhase::Closed {
@@ -482,7 +498,7 @@ impl NativeApp {
                 }
             } else {
                 self.notices.push_back(
-                    "ARTEX 창을 활성화했습니다. 새 공간은 작업 공간 메뉴에서 만드세요.".into(),
+                    "ARTEX 창을 활성화했습니다. 새 프로젝트는 프로젝트 메뉴에서 만드세요.".into(),
                 );
             }
         }
@@ -498,7 +514,7 @@ impl NativeApp {
                     self.pending.entry(ticket).or_insert(Purpose::Suspend);
                     self.notices.push_back(
                         if fallback {
-                            "절전 시간 차이를 감지했습니다. 작업 공간을 저장·종료합니다."
+                            "절전 시간 차이를 감지했습니다. 프로젝트를 저장·종료합니다."
                         } else {
                             "OS 절전 알림을 받았습니다. 실행을 정리하고 저장합니다."
                         }
@@ -507,7 +523,7 @@ impl NativeApp {
                 }
                 PowerNotice::Resume => {
                     self.notices.push_back(
-                        "절전에서 복귀했습니다. 작업 공간을 명시적으로 다시 여세요.".into(),
+                        "절전에서 복귀했습니다. 프로젝트를 명시적으로 다시 여세요.".into(),
                     );
                 }
                 PowerNotice::Failed(error) => self.error = Some(error),
@@ -519,6 +535,21 @@ impl NativeApp {
             };
             match completion.result {
                 Ok(reply) => match purpose {
+                    Purpose::ProjectPrepare {action,expected:draft,pinned,scope}=>{
+                        if self.handle.scope().as_ref()!=Some(&scope){continue;}
+                        let expected=serde_json::from_value::<Vec<Expected>>(reply.value["expected"].clone()).map_err(Error::from).and_then(|required|merge_pinned_expected(draft,required,&pinned.generation.snapshot));
+                        match expected {Ok(expected)=>self.submit(NativeAction::ProjectTarget{scope:scope.clone(),command:artex_native_core::NativeProjectCommand{id:artex_core::new_id("command"),expected,action:action.clone()}},Purpose::ProjectCommand{action,scope}),Err(e)=>self.failed(&Purpose::ProjectCommand{action,scope},e)}
+                    }
+                    Purpose::ProjectCommand {action,scope}=>{
+                        if self.handle.scope().as_ref()!=Some(&scope){continue;}
+                        if let Some(id)=reply.value["conversation_id"].as_str(){if matches!(action,artex_core::project::Mutation::CreateConversation{..}|artex_core::project::Mutation::RetestFinding{..}){self.section=Section::Chat;self.selected.insert(Section::Chat,Some(id.into()));}}
+                        if let Some(id)=reply.value["target_id"].as_str(){self.selected.insert(Section::Targets,Some(id.into()));}
+                        if let artex_core::project::Mutation::SendMessage{conversation_id,message,attachments,..}=&action {self.panes.set_command_result_for_params("ui.sendConversationMessage",&json!({"id":conversation_id,"message":message,"attachments":attachments}),Some(conversation_id),reply.value.clone());}
+                        if let artex_core::project::Mutation::SetScope{target_id,..}=&action{self.project.scope_saved(target_id);}
+                        self.project.pending=false;
+                        if reply.value["existing"]==true{self.notices.push_back("이미 등록된 대상입니다. 기존 허용 범위를 유지합니다. 범위를 바꾸려면 대상의 허용 범위 편집을 사용하세요.".into());}else{self.notices.push_back(format!("프로젝트 요청 반영 · {}",action.name()));}
+                    }
+                    Purpose::ProjectBody {report_id,body,offset,scope}=>{if self.handle.scope().as_ref()==Some(&scope){if let Some(value)=reply.value["text"].as_str(){self.project.body_pages.insert(report_id.clone(),(offset,reply.value["next_offset"].as_str().and_then(|n|n.parse().ok()),reply.value["total_length"].as_str().unwrap_or("0").to_owned()));self.project.report_bodies.insert(report_id,(body,value.into()));}}}
                     Purpose::Prepare {
                         method,
                         params,
@@ -555,23 +586,13 @@ impl NativeApp {
                         self.last_read_only =
                             self.handle.view().is_some_and(|v| v.workspace.read_only);
                         self.suspended = false;
-                        self.recent.retain(|old| old != &path);
-                        self.recent.insert(0, path);
-                        self.recent.truncate(12);
-                        // Unix may select an OS path that JSON cannot represent.
-                        // Keep the previously saved list intact on encoding failure.
-                        match serde_json::to_vec_pretty(&self.recent) {
-                            Ok(bytes) => {
-                                if std::fs::write(
-                                    self.profile.join("recent-workspaces.json"),
-                                    bytes,
-                                ).is_err() {
-                                    self.notices.push_back("최근 작업 공간 목록을 저장하지 못했습니다.".into());
-                                }
-                            }
-                            Err(_) => self.notices.push_back("최근 작업 공간 목록을 저장하지 못했습니다. 목록 저장은 UTF-8 경로를 지원합니다.".into()),
+                        if let Err(error) = crate::project_library::remember(&self.profile, &mut self.recent, &path) {
+                            self.notices.push_back(error.message);
+                            if !self.recent.contains(&path) { self.recent.insert(0, path.clone()); }
                         }
-                        self.notices.push_back("작업 공간을 열었습니다.".into());
+                        self.refresh_projects();
+                        self.project_home = false;
+                        self.notices.push_back("프로젝트를 열었습니다.".into());
                         if preserve_drafts {
                             self.notices.push_back("절전 전 초안을 유지했습니다. 중단된 요청 결과를 확인하고 충돌한 항목은 명시적으로 다시 불러오세요.".into());
                         } else {
@@ -581,6 +602,7 @@ impl NativeApp {
                             self.panes = Panes::default();
                             self.source_operations = SourceOperations::default();
                             self.graph = Graph::default();
+                            self.project=Default::default();
                             self.selected.clear();
                         }
                         self.skill_catalog.clear();
@@ -714,14 +736,21 @@ impl NativeApp {
                             let reference =
                                 reply.value.get("reference").cloned().unwrap_or(reply.value);
                             let persistent = SecretVault::persistent(&reference);
+                            let model_secret=serde_json::from_str::<Value>(&target).ok().is_some_and(|v|v["collection"]=="llm_profiles");
                             self.forms.set_secret_reference(&target, reference);
-                            self.notices.push_back(if persistent{"자격 증명을 OS 저장소에 보관했습니다. 설정 저장으로 적용하세요."}else{"자격 증명은 이번 앱 실행 동안만 보관됩니다. 앱을 다시 열면 재입력해야 합니다."}.into());
+                            self.notices.push_back(if persistent&&model_secret{"API 키를 OS 저장소에 보관했습니다."}else if persistent{"자격 증명을 OS 저장소에 보관했습니다. 설정 저장으로 적용하세요."}else{"자격 증명은 이번 앱 실행 동안만 보관됩니다. 앱을 다시 열면 재입력해야 합니다."}.into());
                         }
                     }
                     Purpose::FormsSave { token, scope } => {
                         if self.handle.scope().as_ref() == Some(&scope) {
                             if let Some(token) = token {
-                                self.forms.acknowledge_saved_for(&token);
+                                let active=self.forms.active_token()==Some(token.as_str());
+                                let selected=self.handle.view().and_then(|view|self.forms.acknowledge_model_saved_for(&token,&reply.value,&view.generation,reply.read_seq));
+                                match selected {
+                                    Some(Some(id))=>{if active&&self.section==Section::Models {self.selected.insert(Section::Models,Some(id));}},
+                                    Some(None)=>{}, // LLM conflict is already reported; preserve that draft.
+                                    None=>self.forms.acknowledge_saved_for(&token),
+                                }
                             }
                         }
                         self.notices.push_back("설정을 저장했습니다.".into());
@@ -766,6 +795,9 @@ impl NativeApp {
                                         Purpose::ReleaseFile,
                                     );
                                 }
+                            }
+                            if let Some(id)=self.selected.get(&Section::Chat).cloned().flatten().filter(|id|self.handle.view().is_some_and(|v|selected_record(&v.generation,Section::Chat,Some(id)).is_none())) {
+                                self.panes.invalidate_history(&[id]);self.selected.insert(Section::Chat,None);
                             }
                         }
                     }
@@ -883,9 +915,9 @@ impl NativeApp {
                     Purpose::BypassToggle { scope, enabled } => {
                         if self.handle.scope().as_ref() == Some(&scope) {
                             self.notices.push_back(if enabled {
-                                "작업 공간 Bypass 켜짐: 앱 내부 도구 실행 승인을 생략합니다.".into()
+                                "프로젝트 Bypass 켜짐: 앱 내부 도구 실행 승인을 생략합니다.".into()
                             } else {
-                                "작업 공간 Bypass 꺼짐: 도구 실행 승인 정책을 적용합니다.".into()
+                                "프로젝트 Bypass 꺼짐: 도구 실행 승인 정책을 적용합니다.".into()
                             });
                         }
                     }
@@ -912,6 +944,7 @@ impl NativeApp {
                         self.notices.push_back("파일을 저장했습니다.".into());
                     }
                     Purpose::Close => {
+                        self.project_home = true;
                         self.selected.clear();
                         self.command_read = None;
                         self.skill_catalog.clear();
@@ -944,7 +977,9 @@ impl NativeApp {
                                 self.allow_exit = false;
                             }
                         }
-                        if !self.smoke_sections.is_empty() {
+                        // The library start screen has no active section list.
+                        // Publish its final report only after confirmed shutdown too.
+                        if self.smoke_capture || !self.smoke_sections.is_empty() {
                             self.write_smoke_report(self.smoke_capture);
                         }
                         if self.allow_exit {
@@ -995,6 +1030,15 @@ impl NativeApp {
         }
     }
     fn failed(&mut self, purpose: &Purpose, mut error: Error) {
+        // A timer lookup queued before a confirmed deletion may finish after
+        // it. Retire that history only; genuine query failures remain visible.
+        if let Purpose::Projection{method,params,scope,..}=purpose {
+            if method=="ui.conversationHistory" && error.code=="NOT_FOUND" && self.handle.scope().as_ref()==Some(scope) {
+                if let Some(id)=params["id"].as_str().filter(|id|self.handle.view().is_some_and(|v|v.generation.get("conversations",id).is_none())) {self.panes.invalidate_history(&[id.to_owned()]);return;}
+            }
+        }
+        if let Purpose::ProjectPrepare{action,..}|Purpose::ProjectCommand{action,..}=purpose {self.project.pending=false;if let artex_core::project::Mutation::SendMessage{conversation_id,..}=action{self.panes.set_command_error_for("ui.sendConversationMessage",Some(conversation_id),&error.code,&error.message);}}
+
         if let Purpose::NativeOperation { token, scope, .. } = purpose {
             if self.handle.scope().as_ref() == Some(scope) {
                 self.panes
@@ -1160,66 +1204,66 @@ impl NativeApp {
                 )
             })
     }
+    fn refresh_projects(&mut self) {
+        match crate::project_library::load(&self.profile, &self.recent) {
+            Ok(projects) => self.projects = projects,
+            Err(error) => self.error = Some(error),
+        }
+    }
     fn choose_mode(&mut self, create: bool, read_only: bool) {
-        if !self.workspace_choices_enabled() {
-            self.workspace_choice_busy();
+        if !self.workspace_choices_enabled() { self.workspace_choice_busy(); return; }
+        // Menu, shortcuts and sidebar share an in-app library; no OS picker.
+        self.project_home = true;
+        self.project_open_read_only = read_only;
+        if create { self.workspace_name.clear(); self.project_name_focus = true; }
+        self.refresh_projects();
+    }
+    fn create_managed_project(&mut self) {
+        if !self.workspace_choices_enabled() { self.workspace_choice_busy(); return; }
+        let name = self.workspace_name.trim().to_owned();
+        if name.is_empty() {
+            self.error = Some(Error::new("INVALID_PARAMS", "프로젝트 이름을 입력하세요."));
             return;
         }
-        if let Some(folder) = choose_workspace_directory(create)
-        {
-            let path = if create {
-                folder.join(format!(
-                    "ARTEX-{}",
-                    &uuid::Uuid::new_v4().simple().to_string()[..8]
-                ))
-            } else {
-                folder
-            };
-            let options = OpenOptions {
-                path,
-                mode: if create {
-                    OpenMode::Create {
-                        name: self.workspace_name.clone(),
-                    }
-                } else {
-                    OpenMode::Existing
-                },
-                read_only,
-            };
-            // Recheck after the OS dialog: the service may have changed phase.
-            match workspace_choice_route(
-                self.handle.status().phase,
-                self.workspace_transition_pending(),
-            ) {
-                WorkspaceChoiceRoute::OpenNow => {
-                    let path = options.path.clone();
-                    self.submit(NativeAction::Open(options), Purpose::Open(path));
-                }
-                WorkspaceChoiceRoute::Confirm => {
-                    let already_open = matches!(options.mode, OpenMode::Existing)
-                        && self.handle.view().is_some_and(|view| {
-                            std::fs::canonicalize(&options.path).ok().as_ref()
-                                == Some(&view.workspace.root)
-                                && options.read_only == view.workspace.read_only
-                        });
-                    if already_open {
-                        self.notices
-                            .push_back("현재 열려 있는 작업 공간입니다.".into());
-                        self.drawer.show(DrawerTab::Activity);
-                    } else {
-                        // No close, creation or open occurs until the existing
-                        // transition confirmation is accepted.
-                        self.incoming_workspace = Some(options);
-                    }
-                }
-                WorkspaceChoiceRoute::Busy => self.workspace_choice_busy(),
+        let path = match crate::project_library::managed_path(&self.profile) {
+            Ok(path) => path, Err(error) => { self.error = Some(error); return; },
+        };
+        self.route_project_open(OpenOptions {
+            path,
+            mode: OpenMode::ProjectCreate { name }, read_only: false,
+        });
+    }
+    fn select_project(&mut self, path: PathBuf) {
+        if !self.projects.iter().any(|item| item.path == path && item.unavailable.is_none()) {
+            self.error = Some(Error::new("NOT_FOUND", "사용할 수 있는 프로젝트를 선택하세요."));
+            return;
+        }
+        self.route_project_open(OpenOptions { path, mode: OpenMode::ProjectExisting, read_only: self.project_open_read_only });
+    }
+    fn route_project_open(&mut self, options: OpenOptions) {
+        // Preserve the confirmed Close -> cleanup/checkpoint -> Open pipeline.
+        // In particular, no project directory is created before confirmation.
+        match workspace_choice_route(self.handle.status().phase, self.workspace_transition_pending()) {
+            WorkspaceChoiceRoute::OpenNow => {
+                let path = options.path.clone();
+                self.submit(NativeAction::Open(options), Purpose::Open(path));
             }
+            WorkspaceChoiceRoute::Confirm => {
+                let already_open = matches!(options.mode, OpenMode::ProjectExisting)
+                    && self.handle.view().is_some_and(|view| {
+                        std::fs::canonicalize(&options.path).ok().as_ref() == Some(&view.workspace.root)
+                            && options.read_only == view.workspace.read_only
+                    });
+                if already_open { self.project_home = false; }
+                else { self.incoming_workspace = Some(options); }
+            }
+            WorkspaceChoiceRoute::Busy => self.workspace_choice_busy(),
         }
     }
     fn workspace_choice_busy(&mut self) {
         self.error = Some(Error::new(
             "BUSY",
-            "작업 공간 전환이나 저장·정리가 진행 중입니다. 완료 후 다시 시도하세요.",
+            "프로젝트 전환이나 저장·정리가 진행 중입니다. 완료 후 다시 시도하세요.",
         ));
         self.drawer.show(DrawerTab::Activity);
     }
@@ -1247,14 +1291,26 @@ impl NativeApp {
             self.submit(NativeAction::Shutdown, Purpose::Shutdown);
         }
     }
+    fn project_command(&mut self,action:artex_core::project::Mutation){self.project_command_expected(action,vec![]);}
+    fn project_command_expected(&mut self,action:artex_core::project::Mutation,expected:Vec<Expected>){
+        let Some(pinned)=self.command_read.clone().or_else(||self.handle.view())else{return};
+        let scope=pinned.workspace.scope.clone();self.project.pending=true;self.error=None;
+        self.submit(NativeAction::Query{scope:scope.clone(),query:NativeQuery::ProjectTarget(artex_core::project::Query::Prepare{action:action.clone()})},Purpose::ProjectPrepare{action,expected,pinned,scope});
+    }
     fn effects(&mut self, effects: Vec<Effect>) {
         for effect in effects {
             match effect {
+                Effect::Project(action)=>self.project_command(action),
+                Effect::ProjectPinned {action,expected}=>self.project_command_expected(action,expected),
+                Effect::ProjectBody {report_id,body,offset}=>{if let Some(scope)=self.handle.scope(){self.submit(NativeAction::Query{scope:scope.clone(),query:NativeQuery::BodyPage{body:body.clone(),offset}},Purpose::ProjectBody{report_id,body,offset,scope});}},
                 Effect::Command {
                     method,
                     params,
                     expected,
                 } => {
+                    if self.handle.view().is_some_and(|v|v.workspace.project_model_version==artex_core::project::MODEL_VERSION) {
+                        if let Some(action)=self.project.chat_action(&method,&params,self.handle.view().unwrap().generation.snapshot.as_ref()) {self.project_command(action);continue;}
+                    }
                     if let Some(scope) = self.handle.scope() {
                         self.command(
                             method.clone(),
@@ -1446,7 +1502,7 @@ impl NativeApp {
     ) {
         let Some(scope) = self.handle.scope() else {
             self.panes
-                .set_native_error(&token, "WORKSPACE_NOT_OPEN", "작업 공간이 닫혀 있습니다.");
+                .set_native_error(&token, "WORKSPACE_NOT_OPEN", "프로젝트가 닫혀 있습니다.");
             return;
         };
         self.submit(
@@ -1703,38 +1759,20 @@ impl NativeApp {
     fn workspace_screen(&mut self, ui: &mut egui::Ui) {
         let phase = self.handle.status().phase;
         let busy = !self.workspace_choices_enabled();
-        let action = crate::workspace_landing::show(
-            ui,
-            &mut self.workspace_name,
-            &self.recent,
-            self.suspended,
-            phase == ServicePhase::Closed && self.last_workspace.is_some(),
-            busy,
-        );
+        let active = self.handle.view().map(|view| view.workspace.root.clone());
+        let action = crate::workspace_landing::show(ui, &mut self.workspace_name, &mut self.project_name_focus, &self.projects,
+            active.as_deref(), &mut self.project_open_read_only, self.suspended,
+            phase == ServicePhase::Closed && self.last_workspace.is_some(), busy);
         match action {
-            Some(crate::workspace_landing::Action::Create) => self.choose(true),
-            Some(crate::workspace_landing::Action::Browse) => self.choose(false),
-            Some(crate::workspace_landing::Action::Recent(path)) => self.submit(
-                NativeAction::Open(OpenOptions {
-                    path: path.clone(),
-                    mode: OpenMode::Existing,
-                    read_only: false,
-                }),
-                Purpose::Open(path),
-            ),
+            Some(crate::workspace_landing::Action::Create) => self.create_managed_project(),
+            Some(crate::workspace_landing::Action::Select(path)) => self.select_project(path),
+            Some(crate::workspace_landing::Action::Refresh) => self.refresh_projects(),
             Some(crate::workspace_landing::Action::Resume) => {
                 if let Some(path) = self.last_workspace.clone() {
-                    self.submit(
-                        NativeAction::Open(OpenOptions {
-                            path: path.clone(),
-                            mode: OpenMode::Existing,
-                            read_only: self.last_read_only,
-                        }),
-                        Purpose::Open(path),
-                    );
+                    self.route_project_open(OpenOptions { path, mode: OpenMode::ProjectExisting, read_only: self.last_read_only });
                 }
             }
-            None => {}
+            None => (),
         }
     }
     pub fn render(&mut self, ctx: &egui::Context) {
@@ -1753,6 +1791,9 @@ impl NativeApp {
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) {
             self.choose(false);
+        }
+        if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::N)) {
+            self.choose(true);
         }
         if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Q)) {
             self.request_close(true);
@@ -1779,19 +1820,22 @@ impl NativeApp {
             self.selected.get(&self.section).and_then(Option::as_deref),
         );
         let mut source_submissions = self.draw_chrome(ctx);
-        let Some(view) = self.handle.view() else {
+        self.draw_navigation(ctx);
+        let view = self.handle.view();
+        if self.project_home || view.is_none() {
             egui::CentralPanel::default().show(ctx, |ui| self.workspace_screen(ui));
             self.close_dialog(ctx);
             crate::window_chrome::resize_edges(ctx, crate::window_chrome::Platform::current());
             return;
-        };
+        }
+        let view = view.expect("Project view checked above");
         let snapshot = &view.generation.snapshot;
         self.forms.set_read_only(view.workspace.read_only);
         self.panes.set_read_only(view.workspace.read_only);
+        self.project.read_only=view.workspace.read_only;
         self.panes.engine_epoch.clone_from(&view.workspace.scope.engine_epoch);
         self.command_read = Some(view.clone());
         let mut effects = Vec::new();
-        self.draw_navigation(ctx);
         // Missing entry means the model screen has not been initialized in this
         // workspace. An explicit None belongs to the user's new-model draft.
         if self.section == Section::Models && !self.selected.contains_key(&Section::Models) {
@@ -1800,18 +1844,24 @@ impl NativeApp {
                 .or_else(|| models.first());
             self.selected.insert(Section::Models, initial.map(|r| r.header.id.clone()));
         }
-        self.draw_object_list(ctx, snapshot, view.workspace.read_only);
+        if !(view.workspace.project_model_version==artex_core::project::MODEL_VERSION&&self.section==Section::Findings){self.draw_object_list(ctx, snapshot, view.workspace.read_only);}
         let selected = self.selected.get(&self.section).cloned().flatten();
         let item = selected_record(snapshot, self.section, selected.as_deref());
         let inspector_item = workbench::inspector_item(snapshot, self.section, selected.as_deref());
-        self.draw_inspector(ctx, snapshot, inspector_item);
+        if !(view.workspace.project_model_version==artex_core::project::MODEL_VERSION&&matches!(self.section,Section::Targets|Section::Findings)){self.draw_inspector(ctx, snapshot, inspector_item);}
         self.panes.set_context(self.section, selected.as_deref());
         let mut submissions = Vec::new();
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::central_panel(&ctx.style())
                     .fill(crate::theme::palette(ctx.theme() == egui::Theme::Dark).window)
-                    .inner_margin(20),
+                    // Chat owns its reading-column padding; leave the viewport
+                    // flush with the pane edge for the transcript scrollbar.
+                    .inner_margin(if self.section == Section::Chat {
+                        egui::Margin::symmetric(0, 20)
+                    } else {
+                        egui::Margin::same(20)
+                    }),
             )
             .show(ctx, |ui| {
                 // Conversation already has its own title and the workspace
@@ -1855,9 +1905,10 @@ impl NativeApp {
                 // A short window with both bottom panels expanded falls back to
                 // whole-pane scrolling so the composer remains reachable.
                 let chat_pane = self.section == Section::Chat && ui.available_height() >= 420.0;
+                let model_pane=self.section==Section::Models;
                 let mut render_pane = |ui: &mut egui::Ui| {
                     if self.section.configuration() {
-                        if self.section == Section::Models {
+                        if self.section == Section::Models && !self.list_preferences.open(Section::Models) {
                             // Compact windows may hide the side list; the saved
                             // model picker must stay reachable in the main pane.
                             ui.horizontal_wrapped(|ui| {
@@ -1874,7 +1925,7 @@ impl NativeApp {
                                 if chosen != selected {
                                     self.selected.insert(Section::Models, chosen);
                                 }
-                                if ui.add_enabled(!view.workspace.read_only, egui::Button::new("모델 추가")).clicked() {
+                                if ui.add_enabled_ui(!view.workspace.read_only,|ui|crate::theme::secondary_button(ui,"모델 추가")).inner.clicked() {
                                     self.selected.insert(Section::Models, None);
                                 }
                             });
@@ -1884,22 +1935,28 @@ impl NativeApp {
                                 .skill_import(ui, selected.as_deref(), &mut effects);
                         }
                         let collection = self.section.collection().unwrap_or("skills");
-                        submissions =
-                            self.forms
-                                .show(ui, collection, snapshot, selected.as_deref());
+                        if self.section==Section::Models {
+                            let source=&mut self.source_operations;
+                            let mut tail=|ui:&mut egui::Ui|source_submissions.extend(source.show(ui,&view,Section::Models,selected.as_deref()));
+                            submissions=self.forms.show_with_tail(ui,collection,snapshot,selected.as_deref(),&mut tail);
+                        } else {
+                            submissions=self.forms.show(ui,collection,snapshot,selected.as_deref());
+                        }
                     } else {
                         match self.section {
-                            Section::Overview => self.panes.overview(ui, snapshot, &mut effects),
+                            Section::Targets => self.project.targets(ui,snapshot,item,&mut effects),
+                            Section::Overview => {if view.workspace.project_model_version==artex_core::project::MODEL_VERSION {self.project.overview(ui,snapshot,&mut effects);}else{self.panes.overview(ui,snapshot,&mut effects);}},
                             Section::Tasks => self.panes.tasks(ui, snapshot, item, &mut effects),
                             Section::Chat => {
                                 let task = selected
                                     .as_deref()
                                     .filter(|id| snapshot.get("tasks", id).is_some());
+                                if view.workspace.project_model_version==artex_core::project::MODEL_VERSION {self.project.chat_targets(ui,snapshot,item,&mut effects);}
                                 self.panes.chat(ui, snapshot, item, task, &mut effects);
                             }
                             Section::Assets => self.panes.assets(ui, snapshot, item, &mut effects),
                             Section::Findings => {
-                                self.panes.finding(ui, snapshot, item, &mut effects)
+                                if view.workspace.project_model_version==artex_core::project::MODEL_VERSION{self.project.findings(ui,snapshot,None,&mut effects);}else{self.panes.finding(ui, snapshot, item, &mut effects)}
                             }
                             Section::Graph => {
                                 let selection = self.selected.entry(Section::Graph).or_default();
@@ -1921,7 +1978,7 @@ impl NativeApp {
                             _ => self.panes.generic(ui, self.section, item),
                         }
                     }
-                    if self.section != Section::Chat {
+                    if self.section != Section::Chat && self.section!=Section::Models && !(view.workspace.project_model_version==artex_core::project::MODEL_VERSION&&matches!(self.section,Section::Targets|Section::Findings)) {
                         ui.separator();
                         source_submissions.extend(self.source_operations.show(
                             ui,
@@ -1931,7 +1988,7 @@ impl NativeApp {
                         ));
                     }
                 };
-                if chat_pane {
+                if chat_pane || model_pane {
                     render_pane(ui);
                 } else {
                     egui::ScrollArea::vertical()
@@ -1970,14 +2027,18 @@ impl NativeApp {
     }
     fn close_dialog(&mut self, ctx: &egui::Context) {
         if let Some(options) = self.incoming_workspace.clone() {
-            egui::Window::new("작업 공간 전환")
+            egui::Window::new("프로젝트 전환")
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
                 .show(ctx, |ui| {
-                    ui.add(egui::Label::new(options.path.to_string_lossy()).wrap());
-                    if let OpenMode::Create { name } = &options.mode {
-                        ui.label(format!("새 작업 공간: {name}"));
+                    let title = match &options.mode {
+                        OpenMode::ProjectCreate { name } => name.clone(),
+                        _ => crate::project_library::entry(&options.path).name,
+                    };
+                    ui.heading(title);
+                    if let OpenMode::ProjectCreate { name } = &options.mode {
+                        ui.label(format!("새 프로젝트: {name}"));
                     }
                     if options.read_only {
                         ui.label("요청 모드: 읽기 전용");
@@ -2016,12 +2077,13 @@ impl NativeApp {
                         }
                         if crate::theme::secondary_button(ui, "현재 공간 유지").clicked() {
                             self.incoming_workspace = None;
+                            self.project_home = self.handle.view().is_none();
                         }
                     });
                 });
         }
         if self.close_confirmation {
-            egui::Window::new("작업 공간 저장·종료")
+            egui::Window::new("프로젝트 저장·종료")
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
@@ -2251,18 +2313,12 @@ thread_local! {
     // the original Body, and save/release the real service capability.
     static TEST_EXPORT_DESTINATIONS: std::cell::RefCell<VecDeque<Option<PathBuf>>> = Default::default();
     static TEST_INPUT_FILES:std::cell::RefCell<VecDeque<Option<PathBuf>>>=Default::default();
-    static TEST_WORKSPACE_DIRECTORIES:std::cell::RefCell<VecDeque<Option<PathBuf>>>=Default::default();
 }
 
 fn choose_input_file()->Option<PathBuf> {
     #[cfg(test)]
     if let Some(path)=TEST_INPUT_FILES.with(|q|q.borrow_mut().pop_front()) {return path;}
     rfd::FileDialog::new().set_title("가져올 파일 선택").pick_file()
-}
-fn choose_workspace_directory(create:bool)->Option<PathBuf> {
-    #[cfg(test)]
-    if let Some(path)=TEST_WORKSPACE_DIRECTORIES.with(|q|q.borrow_mut().pop_front()) {return path;}
-    rfd::FileDialog::new().set_title(if create {"새 작업 공간을 만들 상위 폴더"} else {"작업 공간 열기"}).pick_folder()
 }
 
 fn choose_export_destination(name: &str) -> Option<PathBuf> {
@@ -2275,8 +2331,11 @@ fn choose_export_destination(name: &str) -> Option<PathBuf> {
 
 fn purpose_label(purpose: &Purpose) -> &str {
     match purpose {
+        Purpose::ProjectPrepare {..}=>"프로젝트 변경 검증",
+        Purpose::ProjectCommand {..}=>"프로젝트 변경",
+        Purpose::ProjectBody {..}=>"대상 보고서 읽기",
         Purpose::Prepare { .. } => "참조 버전 검사",
-        Purpose::Open(_) => "작업 공간 열기",
+        Purpose::Open(_) => "프로젝트 열기",
         Purpose::Command { method, .. } => method,
         Purpose::Projection { method, .. } => method,
         Purpose::NativeOperation { mutation, .. } => {
@@ -2293,8 +2352,8 @@ fn purpose_label(purpose: &Purpose) -> &str {
         Purpose::SourceBody { .. } => "추가 관리 본문 조회",
         Purpose::SourceSecret { .. } => "추가 관리 자격 증명 저장",
         Purpose::Checkpoint => "체크포인트",
-        Purpose::BypassToggle { .. } => "작업 공간 Bypass 변경",
-        Purpose::Close => "작업 공간 정리",
+        Purpose::BypassToggle { .. } => "프로젝트 Bypass 변경",
+        Purpose::Close => "프로젝트 정리",
         Purpose::Suspend => "절전·저장",
         Purpose::Shutdown => "앱 종료",
         Purpose::FileRead { .. } => "파일 읽기",
@@ -2567,12 +2626,12 @@ mod workspace_switch_tests {
         for options in [
             OpenOptions {
                 path: PathBuf::from("existing-target"),
-                mode: OpenMode::Existing,
+                mode: OpenMode::ProjectExisting,
                 read_only: true,
             },
             OpenOptions {
                 path: PathBuf::from("new-target"),
-                mode: OpenMode::Create {
+                mode: OpenMode::ProjectCreate {
                     name: "New named space".into(),
                 },
                 read_only: false,
@@ -2589,8 +2648,8 @@ mod workspace_switch_tests {
             assert_eq!(retry.path, options.path);
             assert_eq!(retry.read_only, options.read_only);
             match (retry.mode, options.mode) {
-                (OpenMode::Existing, OpenMode::Existing) => {}
-                (OpenMode::Create { name: a }, OpenMode::Create { name: b }) => assert_eq!(a, b),
+                (OpenMode::ProjectExisting, OpenMode::ProjectExisting) => {}
+                (OpenMode::ProjectCreate { name: a }, OpenMode::ProjectCreate { name: b }) => assert_eq!(a, b),
                 _ => panic!("The user's selected create/existing mode changed"),
             }
             assert!(
@@ -2626,7 +2685,7 @@ mod workspace_switch_tests {
             handle
                 .try_submit(NativeAction::Open(OpenOptions {
                     path: first.clone(),
-                    mode: OpenMode::Create {
+                    mode: OpenMode::ProjectCreate {
                         name: "First space".into(),
                     },
                     read_only: false,
@@ -2649,7 +2708,7 @@ mod workspace_switch_tests {
         );
         let target = OpenOptions {
             path: second.clone(),
-            mode: OpenMode::Create {
+            mode: OpenMode::ProjectCreate {
                 name: "Second space".into(),
             },
             read_only: false,
@@ -2701,7 +2760,7 @@ mod workspace_switch_tests {
             handle
                 .try_submit(NativeAction::Open(OpenOptions {
                     path: first,
-                    mode: OpenMode::Existing,
+                    mode: OpenMode::ProjectExisting,
                     read_only: true,
                 }))
                 .unwrap(),

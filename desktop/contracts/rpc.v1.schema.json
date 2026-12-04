@@ -3694,6 +3694,10 @@
               "$ref": "#/$defs/W38"
             }
           ]
+        },
+        "make_default": {
+          "type": "boolean",
+          "description": "Desktop: atomically save this profile and select it as default when true. Omitted keeps existing default semantics."
         }
       },
       "required": [
@@ -31675,6 +31679,14 @@
         },
         "session_header_key": {
           "type": "string"
+        },
+        "probe_tools": {
+          "type": "boolean",
+          "description": "Desktop: verify a nonce-bound, side-effect-free tool-call response; no tool is executed."
+        },
+        "candidate": {
+          "$ref": "#/$defs/W37",
+          "description": "Desktop: complete unsaved profile, normalized by the same pure domain save planner without committing."
         }
       },
       "required": [
@@ -41840,7 +41852,8 @@
         "format_version": {
           "enum": [
             1,
-            2
+            2,
+            3
           ]
         },
         "commit_seq": {
@@ -41859,6 +41872,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "project_model_version": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ]
         }
       },
       "required": [
@@ -41885,7 +41905,8 @@
         "format_version": {
           "enum": [
             1,
-            2
+            2,
+            3
           ]
         },
         "commit_seq": {
@@ -41904,6 +41925,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "project_model_version": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ]
         }
       },
       "required": [
@@ -41930,7 +41958,8 @@
         "format_version": {
           "enum": [
             1,
-            2
+            2,
+            3
           ]
         },
         "commit_seq": {
@@ -41949,6 +41978,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "project_model_version": {
+          "type": "integer",
+          "enum": [
+            0,
+            1
+          ]
         }
       },
       "required": [

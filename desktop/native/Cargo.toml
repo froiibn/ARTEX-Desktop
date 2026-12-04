@@ -1,6 +1,6 @@
 [package]
 name = "artex-native"
-version = "0.2.0-preview.6"
+version = "0.2.0-preview.7"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Integrated Rust desktop application for ARTEX"
@@ -14,6 +14,9 @@ artex-host = { path = "../crates/host" }
 eframe = { version = "=0.33.3", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Native report rendering; do not enable filesystem/HTTP image loaders.
+egui_commonmark = { version = "=0.22.0", default-features = false }
+pulldown-cmark = { version = "=0.13.6", default-features = false }
 chrono = "0.4"
 rfd = "0.15"
 image = { version = "0.25", default-features = false, features = ["png"] }

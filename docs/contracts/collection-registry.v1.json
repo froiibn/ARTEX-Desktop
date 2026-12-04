@@ -462,6 +462,48 @@
       "kind": "read_projection",
       "schema": "exchanges+exchange_bodies",
       "id_prefix": "traffic"
+    },
+    {
+      "collection": "analysis_targets",
+      "schema": "analysis_targets",
+      "id_prefix": "target",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
+    },
+    {
+      "collection": "target_observations",
+      "schema": "target_observations",
+      "id_prefix": "targetobservation",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
+    },
+    {
+      "collection": "analysis_batches",
+      "schema": "analysis_batches",
+      "id_prefix": "analysisbatch",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
+    },
+    {
+      "collection": "analysis_task_contexts",
+      "schema": "analysis_task_contexts",
+      "id_prefix": "taskcontext",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
+    },
+    {
+      "collection": "finding_targets",
+      "schema": "finding_targets",
+      "id_prefix": "findingtarget",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
+    },
+    {
+      "collection": "target_reports",
+      "schema": "target_reports",
+      "id_prefix": "targetreport",
+      "kind": "workspace_collection",
+      "source": "native/project-target-v1"
     }
   ]
 }

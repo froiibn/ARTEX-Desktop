@@ -3,6 +3,7 @@ use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Section {
+    Targets,
     Overview,
     Tasks,
     Chat,
@@ -28,7 +29,8 @@ pub enum Section {
     Sync,
 }
 impl Section {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
+        Self::Targets,
         Self::Overview,
         Self::Tasks,
         Self::Chat,
@@ -55,7 +57,8 @@ impl Section {
     ];
     pub fn label(self) -> &'static str {
         match self {
-            Self::Overview => "대시보드",
+            Self::Targets => "분석 대상",
+            Self::Overview => "프로젝트 개요",
             Self::Tasks => "작업",
             Self::Chat => "대화",
             Self::Assets => "자산",
@@ -82,6 +85,7 @@ impl Section {
     }
     pub fn collection(self) -> Option<&'static str> {
         match self {
+            Self::Targets => Some("analysis_targets"),
             Self::Tasks => Some("tasks"),
             Self::Chat => Some("conversations"),
             Self::Assets => Some("assets"),
@@ -124,8 +128,8 @@ impl Section {
 /// still use the original Section identity.
 pub const NAVIGATION_GROUPS: &[(&str, &[Section])] = &[
     (
-        "작업 공간",
-        &[Section::Overview, Section::Tasks, Section::Chat],
+        "프로젝트",
+        &[Section::Overview, Section::Targets, Section::Tasks, Section::Chat],
     ),
     (
         "자산과 증거",
@@ -182,8 +186,11 @@ pub fn display_name(record: &Record) -> String {
             return label.chars().take(100).collect();
         }
     }
+    if record.header.collection=="analysis_targets" {let zone=text(&record.data,"network_zone");let address=text(&record.data,"canonical_address");let name=text(&record.data,"display_name");return if zone.is_empty(){if name.is_empty(){address.into()}else{name.into()}}else{format!("{} · {}%{}",if name.is_empty(){address}else{name},address,zone)};}
     let explicit = [
         "title",
+        "display_name",
+        "canonical_address",
         "name",
         "description",
         "key",

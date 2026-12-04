@@ -106,6 +106,7 @@ fn config_accept_custom_agent_metadata_config_and_trigger_save_reopen_edit_delet
     f.reopen_acceptance(false);
     assert_eq!(row(&f,"agents",&id).data["max_turns"],7);
     select(&mut f,Section::Agents,Some(&id));assert_numeric_row(&mut f,"최대 턴","7");
+    assert_numeric_row(&mut f,"실행 시간 (초, 0 = 무제한)","0");
     query(&mut f,Section::Agents,"ui.getAgent",json!({"key":"accept_agent"}),"ACCEPT AGENT UPDATED");
     form(&mut f,Section::Agents,"agents",Some(&id),"ui.createTrigger",Value::Null,
         Some(json!({"triggers":[{"t":trigger("ACCEPT TRIGGER CREATED") }]})),&["자동 실행 조건"],"조건 저장");
@@ -885,10 +886,17 @@ fn config_accept_model_forms_save_test_activate_pool_delete_reopen() {
         "retry":{"connect":{"attempts":-1,"interval_ms":0},"empty":{"attempts":-1,"interval_ms":0},"stream":{"attempts":-1,"interval_ms":0}}});
     let mut preserved_definition=definition("ACCEPT MODEL PRESERVED");preserved_definition["model"]=json!("fixture-control");
     let preserved=f.setup("ui.saveLLMProfile",json!({"p":preserved_definition}))["id"].as_str().unwrap().to_owned();
-    form(&mut f,Section::Models,"llm_profiles",None,"ui.saveLLMProfile",json!({"p":definition("ACCEPT MODEL CREATED")}),None,&[],"모델 설정 저장");
+    f.setup("ui.activateLLMProfile",json!({"id":preserved}));
+    form(&mut f,Section::Models,"llm_profiles",None,"ui.saveLLMProfile",json!({"p":definition("ACCEPT MODEL CREATED")}),None,&[],"설정만 저장");
     let id=keyed(&f,"llm_profiles","name","ACCEPT MODEL CREATED").header.id;
     f.reopen_acceptance(false);left_row(&mut f,Section::Models,&id,"ACCEPT MODEL CREATED");
+    f.click_visible("연결 이름 (선택)");
+    if !Fixture::texts(&f.frame(vec![])).iter().any(|t|t==&provider.url) {f.click_visible("사용자 지정 주소 · API 형식");}
     f.assert_drawer_texts(&["ACCEPT MODEL CREATED",&provider.url]);
+    if !Fixture::texts(&f.frame(vec![])).iter().any(|t|t=="저장된 모델 연결 시험") {
+        if !Fixture::texts(&f.frame(vec![])).iter().any(|t|t=="저장된 설정 작업") {f.click_visible("고급 설정");}
+        f.click_visible("저장된 설정 작업");
+    }
     f.click_visible("저장된 모델 연결 시험");f.prepare("ui.testLLM");settle(&mut f);
     f.assert_drawer_texts(&["연결 시험 성공"]);
     assert_eq!(provider.requests().len(),1);
@@ -904,9 +912,13 @@ fn config_accept_model_forms_save_test_activate_pool_delete_reopen() {
     let pool=query(&mut f,Section::Models,"ui.llmPool",json!({}),"ACCEPT MODEL CREATED");
     assert!(pool["chain"].as_array().unwrap().iter().any(|p|p["profile_id"]==id));
     left_row(&mut f,Section::Models,&preserved,"ACCEPT MODEL PRESERVED");
+    if !Fixture::texts(&f.frame(vec![])).iter().any(|t|t=="저장된 모델 연결 시험") {
+        if !Fixture::texts(&f.frame(vec![])).iter().any(|t|t=="저장된 설정 작업") {f.click_visible("고급 설정");}
+        f.click_visible("저장된 설정 작업");
+    }
     f.click_visible("기본 모델로 설정");f.prepare("ui.activateLLMProfile");settle(&mut f);
     form(&mut f,Section::Models,"llm_profiles",Some(&id),"ui.deleteLLMProfile",Value::Null,None,
-        &["이 항목을 삭제하는 것을 확인합니다."],"삭제");
+        &["연결 삭제","이 항목을 삭제하는 것을 확인합니다."],"삭제");
     f.reopen_acceptance(true);
     assert!(f.app.handle.view().unwrap().generation.get("llm_profiles",&id).is_none());
     left_row(&mut f,Section::Models,&preserved,"ACCEPT MODEL PRESERVED");

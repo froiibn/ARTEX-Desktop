@@ -82,7 +82,11 @@ impl HostRuntime {
                 if target.is_file() {
                     continue;
                 }
-                let source = self.capabilities.resolve(&root, relative, false)?;
+                // Native target runs have both task and conversation ownership.
+                // Promote only the admitted attachment within that conversation,
+                // retaining the capability resolver's traversal/symlink checks.
+                let source_path=if context.task_id.is_some() {if let Some(conversation)=context.conversation_id.as_ref(){if !valid_id(conversation,"conversation"){return Err(Error::new("INVALID_PARAMS","Typed conversation required"));}format!("conversations/{conversation}/{relative}")}else{relative.into()}}else{relative.into()};
+                let source = self.capabilities.resolve(&root, &source_path, false)?;
                 if fs::metadata(&source).map_err(Error::io)?.len() > 512 * 1024 * 1024 {
                     return Err(Error::new("SIZE_LIMIT", "Attachment exceeds native budget"));
                 }

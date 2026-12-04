@@ -229,7 +229,12 @@ fn evidence_fences_keep_untrusted_headings_as_selectable_code() {
         })
         .collect::<Vec<_>>();
     assert!(headings.contains(&"검사 내역".into()));
-    assert!(headings.contains(&"## 거짓 결론".into()));
+    // The native renderer keeps a complete fenced block in one galley rather
+    // than emitting a label for each source line. Require literal code styling.
+    assert!(headings.iter().any(|s|s.contains("## 거짓 결론")));
+    assert!(output.shapes.iter().any(|s|matches!(&s.shape,
+        egui::epaint::Shape::Text(t) if t.galley.text().contains("## 거짓 결론")
+        && t.galley.job.sections.iter().all(|s|s.format.font_id.family==egui::FontFamily::Monospace))));
     assert!(!headings.contains(&"거짓 결론".into()));
     assert!(headings.contains(&"미검증 항목".into()));
 }
@@ -315,4 +320,22 @@ fn malformed_report_pages_are_explicit_errors_instead_of_empty_or_final_reports(
         );
         assert!(frame(&mut p, &s, &t, &ctx, vec![]).1.is_empty());
     }
+}
+
+#[test]
+fn blob_finding_report_hydrates_through_owned_requests_and_rejects_a_retired_selection() {
+    let (_,snapshot,_)=fixture();let mut panes=Panes::default();let ctx=egui::Context::default();crate::app::configure(&ctx);
+    let mut finding=Record{header:Header{id:artex_core::new_id("finding"),collection:"findings".into(),version:"1".into(),commit_seq:"1".into(),created_at:artex_core::now(),updated_at:artex_core::now(),legacy_key:Value::Null},data:json!({"name":"Blob finding","report":{"text":null,"blob":{"sha256":"a".repeat(64),"length":"90000","media_type":"text/plain"}}})};
+    let render=|panes:&mut Panes,finding:&Record,events|{let mut effects=vec![];let out=ctx.run(egui::RawInput{screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(1000.0,1800.0))),events,..Default::default()},|ctx|{egui::CentralPanel::default().show(ctx,|ui|panes.finding(ui,&snapshot,Some(finding),&mut effects));});(out,effects)};
+    let click=|panes:&mut Panes,finding:&Record,label:&str| {render(panes,finding,vec![]);let(out,_)=render(panes,finding,vec![]);let pos=out.shapes.iter().find_map(|s|if let egui::Shape::Text(t)=&s.shape{(t.galley.text()==label).then(||t.visual_bounding_rect().center())}else{None}).unwrap_or_else(||panic!("Missing {label}"));render(panes,finding,vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:true,modifiers:Default::default()},egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:false,modifiers:Default::default()}]).1};
+    panes.set_context(Section::Findings,Some(&finding.header.id));
+    let query=click(&mut panes,&finding,"발견 보고서 불러오기");let token=match &query[..]{[Effect::Query{method,params}]=>{assert_eq!(method,"ui.getFinding");assert_eq!(params["id"],finding.header.id);params["_pane_token"].as_str().unwrap().to_owned()},_=>panic!("Expected one finding-detail query")};
+    assert!(panes.set_projection_for("ui.getFinding",&token,json!({"id":finding.header.id,"report":finding.data["report"]}),vec![]));
+    let detail_token=token.clone();
+    let body=click(&mut panes,&finding,"발견 보고서 본문 불러오기");let token=match &body[..]{[Effect::Query{method,params}]=>{assert_eq!(method,"native.body.read");params["_pane_token"].as_str().unwrap().to_owned()},_=>panic!()};
+    assert!(panes.set_projection_for("native.body.read",&token,json!("## HYDRATED_REPORT"),vec![]));
+    let(out,effects)=render(&mut panes,&finding,vec![]);assert!(effects.is_empty());assert!(out.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="HYDRATED_REPORT")));
+    assert!(render(&mut panes,&finding,vec![]).1.is_empty(),"Hydrated body must not be read again on repaint");
+    finding.header.id=artex_core::new_id("finding");panes.set_context(Section::Findings,Some(&finding.header.id));render(&mut panes,&finding,vec![]);
+    assert!(!panes.set_projection_for("ui.getFinding",&detail_token,json!({"report":{"text":"STALE"}}),vec![]));
 }

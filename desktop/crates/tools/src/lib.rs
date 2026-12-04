@@ -33,6 +33,14 @@ pub fn definition(name: &str) -> Result<&'static Value> {
 pub fn list() -> Vec<Value> {
     definitions().clone()
 }
+/// Native discussion may read project data and manage app context, but model
+/// arguments cannot admit a target. Keep offers and invocation policy identical;
+/// legacy workspaces retain their existing orchestration behavior.
+pub fn requires_project_target(name: &str) -> bool {
+    (artex_domain::is_mutation(name) && artex_core::project::tool_category(name) == "analysis")
+        || matches!(name, "WebFetch" | "Bash" | "Monitor" | "shell_open" | "shell_send" | "ExecuteExtraTool")
+        || definition(name).is_err()
+}
 /// Go DecorateTool's saved scalar defaults affect arguments, not tool identity,
 /// authorization, required fields or the frozen desktop validation contract.
 pub fn normalize_scalar_defaults(name: &str, input: &Value, state: &Snapshot) -> Value {

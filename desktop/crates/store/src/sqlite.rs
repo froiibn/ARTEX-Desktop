@@ -8,6 +8,7 @@ const SCHEMA_VERSION: i64 = 1;
 
 pub(super) struct Database {
     connection: Connection,
+    project_model_version: u32,
     // Drop the connection before its private read-only recovery replica.
     _replica: Option<tempfile::TempDir>,
 }
@@ -166,8 +167,10 @@ impl Database {
             c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;")
                 .map_err(sql_error)?;
         }
+        let project_model_version=c.query_row("SELECT value FROM metadata WHERE key='project_model_version'",[],|r|r.get::<_,String>(0)).optional().map_err(sql_error)?.map(|s|s.parse::<u32>().map_err(|_|Error::new("VERSION_MISMATCH","Invalid project model marker"))).transpose()?.unwrap_or(0);
         Ok(Self {
             connection: c,
+            project_model_version,
             _replica: replica,
         })
     }
@@ -579,6 +582,12 @@ impl Store {
         Ok(store)
     }
     pub(super) fn create_sqlite(path: &Path, name: &str) -> Result<Self> {
+        Self::create_sqlite_model(path,name,0)
+    }
+    pub(super) fn create_sqlite_project(path: &Path, name: &str) -> Result<Self> {
+        Self::create_sqlite_model(path,name,artex_core::project::MODEL_VERSION)
+    }
+    fn create_sqlite_model(path: &Path, name: &str, model:u32) -> Result<Self> {
         if name.trim().is_empty() {
             return Err(Error::new("INVALID_PARAMS", "Workspace name is empty"));
         }
@@ -594,15 +603,22 @@ impl Store {
         for directory in ["store", "objects/blobs", "backups", "tmp"] {
             fs::create_dir_all(path.join(directory))?;
         }
-        let project = json!({"format":"artex-workspace","format_version":2,"storage":"sqlite-v1","workspace_id":new_id("workspace"),"name":name,"created_at":now()});
+        let mut project = json!({"format":"artex-workspace","format_version":if model==0 {2}else{artex_core::project::FORMAT_VERSION},"storage":"sqlite-v1","workspace_id":new_id("workspace"),"name":name,"created_at":now()});
+        if model!=0 {project["project_model_version"]=json!(model);}
         let state = Snapshot {
             workspace_id: project["workspace_id"].as_str().unwrap().into(),
             commit_seq: 0,
             collections: BTreeMap::new(),
         };
         Database::initialize(&path.join(DB_FILE), &state, &BTreeMap::new(), name, &[])?;
+        if model!=0 {
+            // Publish the role marker in SQLite before project.json. Shared
+            // settings keep v2; only explicit project creation enters this path.
+            let c=Connection::open(path.join(DB_FILE)).map_err(sql_error)?;
+            set_meta(&c,"project_model_version",&model.to_string())?;
+        }
         // The project file is the final publication boundary; older apps reject
-        // v2 instead of accidentally reopening an obsolete v1 journal.
+        // the new format instead of reopening an obsolete file journal.
         atomic_new(&path.join("project.json"), &serde_json::to_vec(&project)?)?;
         let database = Database::open(&path.join(DB_FILE), false)?;
         Self::sqlite_state(
@@ -629,6 +645,10 @@ impl Store {
         }
         let lock = lock_workspace_mode(path, read_only)?;
         let database = Database::open(&path.join(DB_FILE), read_only)?;
+        let expected_model=if project["format_version"]==artex_core::project::FORMAT_VERSION {
+            project["project_model_version"].as_u64().filter(|v|*v==artex_core::project::MODEL_VERSION as u64).ok_or_else(||Error::new("VERSION_MISMATCH","Unsupported analysis project model"))? as u32
+        }else{0};
+        if database.project_model_version!=expected_model {return Err(Error::new("CORRUPT_STORE","Project and database model markers differ"));}
         let (state, tombstones) = database.load(project["workspace_id"].as_str().unwrap())?;
         let name = metadata(&database.connection, "name")?;
         if project["name"] != name {
@@ -639,6 +659,7 @@ impl Store {
         }
         Self::sqlite_state(path, lock, state, tombstones, name, read_only, database)
     }
+    pub fn project_model_version(&self)->u32 {self.database.as_ref().map(|d|d.project_model_version).unwrap_or(0)}
     pub(super) fn migrate_to_sqlite(&mut self, mut project: Value) -> Result<()> {
         // Empty working directories may have been cleaned from an otherwise
         // valid v1 workspace. Recreate only required v2 directories after the
@@ -854,7 +875,7 @@ impl Store {
         validate_snapshot(&self.state)?;
         self.check_blobs(&serde_json::to_value(&self.state)?)?;
         let staging = parent.join(format!(".artex-recovery-{}", new_id("command")));
-        let mut copy = Store::create(&staging, &format!("{} (recovery copy)", self.name))?;
+        let mut copy = if self.project_model_version()==artex_core::project::MODEL_VERSION {Store::create_project(&staging,&format!("{} (recovery copy)",self.name))?}else{Store::create(&staging,&format!("{} (recovery copy)",self.name))?};
         let mut live = BTreeSet::new();
         maintenance::collect_hashes(&serde_json::to_value(&self.state)?, &mut live);
         for sha in live {

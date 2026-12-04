@@ -269,6 +269,13 @@ impl Store {
     fn open_legacy_test(path: &Path) -> Result<Self> { Self::open_legacy_with_mode(path, false) }
     #[cfg(test)]
     fn open_legacy_read_only_test(path: &Path) -> Result<Self> { Self::open_legacy_with_mode(path, true) }
+    /// Create a clean analysis project without touching the app's shared Store.
+    pub fn create_project(path:&Path,name:&str)->Result<Self> {Self::create_sqlite_project(path,name)}
+    pub fn check_project_header(path:&Path)->Result<()> {
+        reject_links(path)?;reject_links(&path.join("project.json"))?;
+        let p:Value=serde_json::from_slice(&fs::read(path.join("project.json"))?)?;
+        if p["format_version"]!=artex_core::project::FORMAT_VERSION || p["project_model_version"]!=artex_core::project::MODEL_VERSION {return Err(Error::new("VERSION_MISMATCH","이전 테스트 작업 공간입니다. 공통 설정은 유지됩니다. 새 프로젝트를 만들어 주세요."));}Ok(())
+    }
     pub fn open(path: &Path) -> Result<Self> {
         Self::open_with_mode(path, false)
     }
@@ -281,7 +288,7 @@ impl Store {
         if !path.join("project.json").is_file() { return Err(Error::new("NOT_FOUND", "Project file is missing")); }
         let project: Value = serde_json::from_slice(&fs::read(path.join("project.json"))?)?;
         match project["format_version"].as_u64() {
-            Some(2) => Self::open_sqlite(path, requested_read_only, project),
+            Some(2 | 3) => Self::open_sqlite(path, requested_read_only, project),
             Some(1) => {
                 // A legacy reader must not truncate a tail, replace owner bytes,
                 // or checkpoint the source before migration is fully verified.
@@ -438,7 +445,7 @@ impl Store {
         self.read_only
     }
     pub fn info(&self) -> Value {
-        json!({"workspace_id":self.state.workspace_id,"name":self.name,"format_version":if self.database.is_some(){2}else{1},"commit_seq":self.state.commit_seq.to_string(),
+        json!({"workspace_id":self.state.workspace_id,"name":self.name,"format_version":if self.project_model_version()!=0{artex_core::project::FORMAT_VERSION}else if self.database.is_some(){2}else{1},"project_model_version":self.project_model_version(),"commit_seq":self.state.commit_seq.to_string(),
         "read_only":self.read_only,"recovery":self.recovery(),"capabilities":if self.database.is_some(){vec!["object_graph","sqlite_transactions_v1","sqlite_wal","blob_sha256","native_writer_lock"]}else{vec!["object_graph","journal_v1","checkpoint_v1","blob_sha256","native_writer_lock"]}})
     }
     pub fn recovery(&self) -> Value {
@@ -2540,6 +2547,9 @@ mod tests {
         seed.get_mut("llm_records").unwrap().1["task_id"] = json!("opaque/registry/key");
         seed.get_mut("llm_usage").unwrap().1["task_id"] = json!("opaque/registry/key");
         for fk in artex_core::foreign_keys() {
+            // This fixture exercises the frozen SQL tables. Native project
+            // extensions have dedicated graph/Store tests, not SQL seed rows.
+            if !seed.contains_key(&fk.collection) || !seed.contains_key(&fk.target) {continue;}
             let target = &seed[&fk.target].1;
             let values: Vec<_> = fk
                 .target_columns

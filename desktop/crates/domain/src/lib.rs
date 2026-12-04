@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! Domain changes are plans against an immutable snapshot; only Store commits them.
+pub mod project_targets;
 pub mod asset_graph_ui;
 pub mod assets;
 pub mod assets_ui;
@@ -26,6 +27,7 @@ pub mod policy_ui;
 pub mod prompt_template;
 pub mod psl;
 pub mod report_export;
+pub mod run_limits;
 pub mod sdk;
 pub mod side_questions;
 pub mod skills_ui;

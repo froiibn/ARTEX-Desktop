@@ -272,7 +272,7 @@ pub(super) fn label(key: &str) -> &str {
         "config" => "연결 설정",
         "llm_profile_id" => "모델 프로필",
         "max_turns" => "최대 턴",
-        "run_seconds" => "실행 시간 (초)",
+        "run_seconds" => "실행 시간 (초, 0 = 무제한)",
         "web_search" => "웹 검색",
         "interactive_shell" => "대화형 터미널",
         "trigger_run_mode" => "호출 실행 방식",
@@ -293,6 +293,17 @@ pub(super) fn label(key: &str) -> &str {
         "attempts" => "재시도 횟수 (-1: 사용 안 함)",
         "interval_ms" => "재시도 간격 (밀리초)",
         _ => key,
+    }
+}
+pub(super) fn field_enum_label<'a>(key:&str,value:&'a str)->&'a str {
+    match (key,value) {
+        ("reasoning_effort","none"|"off")=>"사용 안 함",
+        ("reasoning_effort","low")=>"낮음",
+        ("reasoning_effort","medium")=>"보통",
+        ("reasoning_effort","high")=>"높음",
+        ("reasoning_effort","xhigh")=>"매우 높음",
+        ("reasoning_effort","minimal")=>"최소",
+        _=>enum_label(value),
     }
 }
 pub(super) fn enum_label(value: &str) -> &str {

@@ -5,12 +5,15 @@ mod app_icon;
 mod forms;
 mod graph;
 mod model;
+mod project_ui;
+mod markdown;
 mod panes;
 mod self_test;
 mod theme;
 mod tray;
 mod window_chrome;
 mod workspace_landing;
+mod project_library;
 
 use artex_native_core::{OpenMode, OpenOptions};
 use std::path::PathBuf;
@@ -34,6 +37,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut create = false;
     let mut read_only = false;
     let mut smoke = false;
+    let mut smoke_project=false;
     let mut smoke_narrow = false;
     let mut smoke_target = model::Section::Overview;
     let mut smoke_dock = None;
@@ -55,6 +59,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--create" => create = true,
             "--read-only" => read_only = true,
             "--smoke" => smoke = true,
+            "--smoke-project" => smoke_project=true,
             "--smoke-hold-until" => {
                 smoke_hold_until = Some(PathBuf::from(
                     args.next()
@@ -78,6 +83,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             "--smoke-screen" => {
                 smoke_target = match args.next().as_deref() {
                     Some("dashboard") => model::Section::Overview,
+                    Some("targets") => model::Section::Targets,
                     Some("tasks") => model::Section::Tasks,
                     Some("sessions") => model::Section::Sessions,
                     Some("chat") => model::Section::Chat,
@@ -102,7 +108,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--help" => {
                 println!(
-                    "ARTEX Rust desktop\n--workspace ABSOLUTE_PATH [--create | --read-only]\n--profile ABSOLUTE_PATH\n--self-test --workspace NEW_ABSOLUTE_PATH\n--smoke --workspace ABSOLUTE_PATH --screenshot PNG_PATH [--smoke-screen dashboard|tasks|sessions|chat|models|settings|approvals|files|archives] [--smoke-dock activity|management] [--smoke-dialog delete-preview|trash|about] [--smoke-narrow] [--smoke-hold-until NEW_ABSOLUTE_SENTINEL_PATH]"
+                    "ARTEX Rust desktop\n--workspace ABSOLUTE_PATH [--create | --read-only]\n--profile ABSOLUTE_PATH\n--self-test --workspace NEW_ABSOLUTE_PATH\n--smoke [--smoke-project] --workspace ABSOLUTE_PATH --screenshot PNG_PATH [--smoke-screen dashboard|targets|tasks|sessions|chat|models|settings|approvals|files|archives] [--smoke-dock activity|management] [--smoke-dialog delete-preview|trash|about] [--smoke-narrow] [--smoke-hold-until NEW_ABSOLUTE_SENTINEL_PATH]"
                 );
                 return Ok(());
             }
@@ -110,6 +116,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     validate_smoke_hold(smoke, smoke_hold_until.as_deref())?;
+    if smoke_project&&!smoke{return Err("--smoke-project requires --smoke".into());}
     if smoke_about && !smoke {
         return Err("--smoke-dialog about requires --smoke".into());
     }
@@ -164,12 +171,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let workspace = workspace.map(|path| OpenOptions {
         path,
         mode: if create {
-            OpenMode::Create {
-                name: "ARTEX".into(),
-            }
-        } else {
-            OpenMode::Existing
-        },
+            if smoke&&!smoke_project {OpenMode::Create {name:"ARTEX".into()}}else{OpenMode::ProjectCreate {name:"ARTEX".into()}}
+        } else if smoke&&!smoke_project {OpenMode::Existing} else {OpenMode::ProjectExisting},
         read_only,
     });
     let options = eframe::NativeOptions {

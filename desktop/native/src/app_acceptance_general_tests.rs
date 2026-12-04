@@ -372,7 +372,12 @@ fn general_native_task_selection_replaces_shared_server_active_context_without_a
 
 #[test]
 fn general_health_and_os_session_workspace_access_reopen_without_web_password() {
-    let mut f=Fixture::new();
+    // The app library accepts native project format 3. Seed
+    // that format for this actual cross-project UI flow; legacy fixtures remain
+    // available to exercise original task contracts in the other cases.
+    let mut f=Fixture::configured_seeded(|_|ServiceConfig::default(),|path| {
+        drop(artex_store::Store::create_project(path,"OS session project fixture").unwrap());
+    });
     let original=f.path.clone();let scope=f.app.handle.scope().unwrap();
     let category=f.setup("ui.createTaskCategory",json!({"name":"OS SESSION PRESERVED RECORD"}))["id"].as_str().unwrap().to_owned();
     query(&mut f,Section::Overview,None,"ui.health",json!({}),"ARTEX Desktop");
@@ -382,15 +387,19 @@ fn general_health_and_os_session_workspace_access_reopen_without_web_password() 
     // The requested native application uses local profile/workspace ownership.
     // The old server password operations are deliberately absent from the UI;
     // opening another local space must preserve and isolate the first one.
-    TEST_WORKSPACE_DIRECTORIES.with(|q|q.borrow_mut().push_back(Some(f._dir.path().to_owned())));
-    f.click_visible("새 공간");assert!(f.app.incoming_workspace.is_some());
+    f.click_visible("새 프로젝트");
+    assert!(f.app.project_home);
+    f.click_visible("예: 내 서비스 보안 점검");
+    f.frame(vec![egui::Event::Text("NEW MANAGED PROJECT".into())]);
+    f.click_visible("프로젝트 만들기");assert!(f.app.incoming_workspace.is_some());
     let new_path=f.app.incoming_workspace.as_ref().unwrap().path.clone();
     f.click_visible("저장 후 전환");
     f.until(|app|app.pending.is_empty()&&app.handle.status().phase==ServicePhase::Ready&&app.handle.scope().is_some_and(|s|s.workspace_id!=scope.workspace_id));
     assert!(f.app.handle.view().unwrap().generation.get("task_categories",&category).is_none());
-    assert!(new_path.starts_with(f._dir.path()));
-    TEST_WORKSPACE_DIRECTORIES.with(|q|q.borrow_mut().push_back(Some(original.clone())));
-    f.click_visible("열기");assert!(f.app.incoming_workspace.is_some());f.click_visible("저장 후 전환");
+    assert!(new_path.starts_with(std::fs::canonicalize(&f.app.profile).unwrap().join("projects")));
+    f.click_visible("모든 프로젝트");assert!(f.app.project_home);
+    f.click_visible("OS session project fixture\n클릭하여 이어서 작업");
+    assert!(f.app.incoming_workspace.is_some());f.click_visible("저장 후 전환");
     f.until(|app|app.pending.is_empty()&&app.handle.status().phase==ServicePhase::Ready&&app.handle.scope().is_some_and(|s|s.workspace_id==scope.workspace_id));
     assert_eq!(record(&f,"task_categories",&category).data["name"],"OS SESSION PRESERVED RECORD");
     f.path=original;f.reopen_same_workspace();

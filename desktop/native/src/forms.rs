@@ -4,6 +4,7 @@ pub mod operations;
 mod schema;
 mod spec;
 mod widgets;
+mod llm;
 
 use artex_core::{Expected, Snapshot};
 use eframe::egui::{self, Ui};
@@ -19,6 +20,7 @@ pub struct FormSubmission {
 
 struct Editor {
     token: String,
+    llm: llm::State,
     collection: String,
     selected: Option<String>,
     operation: String,
@@ -75,8 +77,10 @@ impl Editor {
             // not by a synthetic agent_id. Reopen must retain these conditions.
             extras["triggers"]=json!(s.records("agent_triggers").into_iter().filter(|r|r.data["agent_key"]==source["key"]).map(|r|json!({"id":r.header.id,"t":schema::shape(&r.data,&schema::resolve(&schema::method("ui.updateTrigger")["properties"]["t"]))})).collect::<Vec<_>>());
         }
+        let llm=llm::State::new(&params,selected,s);
         Some(Self {
             token,
+            llm,
             collection: collection.into(),
             selected: selected.map(str::to_owned),
             operation,
@@ -109,6 +113,14 @@ impl Editor {
         })
     }
     fn refresh_conflict(&mut self, s: &Snapshot) {
+        // Our own in-flight save may be published before its acknowledgment.
+        // Only that exact acknowledgment can establish the next editor baseline.
+        if self.collection=="llm_profiles" && self.llm.saving() {return;}
+        if self.collection=="llm_profiles" {
+            let original=self.expected.iter().filter(|r|r.collection=="llm_profiles").map(|r|r.id.as_str()).collect::<BTreeSet<_>>();
+            let current=s.records("llm_profiles").into_iter().map(|r|r.header.id.as_str()).collect::<BTreeSet<_>>();
+            self.conflict|=original!=current;
+        }
         if self.expected.iter().any(|e| {
             s.get(&e.collection, &e.id)
                 .is_none_or(|r| r.header.version != e.version)
@@ -274,6 +286,17 @@ pub struct Forms {
 
 impl Forms {
     #[cfg(all(test,windows))]
+    pub(crate) fn model_setup_endpoint_for_app_test(&mut self,url:&str,max_tokens:i64) {
+        let e=self.active.as_ref().and_then(|key|self.editors.get_mut(key)).unwrap();
+        // Transport fixture inputs only; retain the actual UI-selected service,
+        // all other defaults, private key buffer and original revision vector.
+        e.params["p"]["base_url"]=json!(url);e.params["p"]["streaming"]=json!(false);e.params["p"]["max_tokens"]=json!(max_tokens);
+    }
+    #[cfg(all(test,windows))]
+    pub(crate) fn model_setup_debug_for_app_test(&self)->Value {
+        self.active.as_ref().and_then(|k|self.editors.get(k)).map(|e|json!({"busy":e.busy,"error":e.error,"has_key":e.params["p"]["api_key"]["secret_ref"].is_string(),"pending_secrets":e.pending_secrets.len(),"private_buffer_characters":e.secrets.values().map(String::len).sum::<usize>(),"model":e.params["p"]["model"],"probe":e.model_test_pending})).unwrap_or(Value::Null)
+    }
+    #[cfg(all(test,windows))]
     pub(crate) fn patch_active_params_for_app_test(&mut self,patch:Value) {
         let key=self.active.as_ref().expect("Active real editor");let editor=self.editors.get_mut(key).unwrap();
         assert!(!editor.busy && !editor.file_loading && editor.pending_reads.is_empty() && editor.pending_secrets.is_empty());
@@ -311,6 +334,7 @@ impl Forms {
             "ui.deleteLLMProfile",
             "ui.activateLLMProfile",
             "ui.testLLM",
+            "ui.fetchLLMModels",
             "ui.createAgent",
             "ui.saveAgentConfig",
             "ui.deleteAgent",
@@ -384,6 +408,7 @@ impl Forms {
             e.model_test_pending = false;
             e.busy = false;
             e.projections.insert("ui.testLLM".into(), value.clone());
+            llm::tested(e,value);
         }
     }
     pub fn set_model_test_error_for(&mut self, token: &str, code: &str, message: &str) {
@@ -394,6 +419,7 @@ impl Forms {
         {
             e.model_test_pending = false;
             e.busy = false;
+            llm::tested(e,&json!({"ok":false,"error":format!("{code}: {message}")}));
             e.projections.insert(
                 "ui.testLLM".into(),
                 json!({"ok":false,"error":format!("{code}: {message}")}),
@@ -422,6 +448,7 @@ impl Forms {
             e.model_test_pending = false;
             e.pending_reads.clear();
             e.pending_secrets.clear();
+            e.llm.stop();
             if uncertain {
                 e.conflict = true;
                 e.error=Some("작업 공간 실행 세대가 종료되었습니다. 편집 내용과 이전 버전은 유지됩니다. 저장 데이터를 명시적으로 다시 불러와 결과를 확인하세요.".into());
@@ -500,6 +527,7 @@ impl Forms {
             return;
         }
         e.projections.insert(method.into(), result.clone());
+        if method=="ui.fetchLLMModels" {e.busy=false;llm::discovered(e,result);}
         if let Some(expected) = value
             .get("read_versions")
             .and_then(|v| serde_json::from_value::<Vec<Expected>>(v.clone()).ok())
@@ -586,12 +614,14 @@ impl Forms {
                 e.pending_secrets
                     .remove(&serde_json::to_string(path).unwrap());
             }
+            e.llm.stop();
             e.error = Some(format!("{code}: {message}"));
         }
     }
     pub fn set_error_for(&mut self, token: &str, code: &str, message: &str) {
         if let Some(e) = self.editors.values_mut().find(|e| e.token == token) {
             e.busy = false;
+            e.llm.stop();
             e.conflict |= matches!(
                 code,
                 "CONFLICT" | "VERSION_CONFLICT" | "PRECONDITION_FAILED"
@@ -602,6 +632,20 @@ impl Forms {
                 e.pending_reads.clear();
             }
         }
+    }
+    pub fn acknowledge_model_saved_for(&mut self,token:&str,result:&Value,s:&Snapshot,read_seq:u64)->Option<Option<String>> {
+        let key=self.editors.iter().find(|(_,e)|e.token==token&&e.collection=="llm_profiles"&&e.llm.saving()).map(|(k,_)|k.clone())?;
+        let Some(id)=result["id"].as_str() else {self.set_error_for(token,"EXTERNAL_FAILURE","모델 저장 결과를 확인하지 못했습니다.");return Some(None);};
+        let Some(row)=s.get("llm_profiles",id) else {self.set_error_for(token,"VERSION_CONFLICT","저장 후 모델이 변경되거나 삭제됐습니다. 다시 불러와 확인하세요.");return Some(None);};
+        if row.header.commit_seq.parse::<u64>().ok().is_none_or(|seq|seq>read_seq) {
+            self.set_error_for(token,"VERSION_CONFLICT","저장 후 다른 변경이 감지됐습니다. 다시 불러와 확인하세요.");return Some(None);
+        }
+        let old=self.editors.remove(&key)?;
+        self.next_token+=1;
+        let mut fresh=Editor::new(format!("form{}",self.next_token),"llm_profiles",Some(id),s)?;
+        fresh.llm.connection=old.llm.connection;fresh.llm.tools=old.llm.tools;fresh.llm.message=Some("설정을 저장했습니다.".into());
+        let next=editor_key("llm_profiles",Some(id));if self.active.as_deref()==Some(&key){self.active=Some(next.clone());}
+        self.editors.insert(next,fresh);Some(Some(id.into()))
     }
     /// Called only after the writer confirms the save for this exact token.
     pub fn acknowledge_saved_for(&mut self, token: &str) {
@@ -654,6 +698,13 @@ impl Forms {
         snapshot: &Snapshot,
         selected: Option<&str>,
     ) -> Vec<FormSubmission> {
+        self.show_with_tail(ui,collection,snapshot,selected,&mut |_|{})
+    }
+    /// LLM's scroll body includes its existing management controls; its save
+    /// footer stays outside that scroll area. Other forms retain their layout.
+    pub fn show_with_tail(
+        &mut self,ui:&mut Ui,collection:&str,snapshot:&Snapshot,selected:Option<&str>,tail:&mut dyn FnMut(&mut Ui),
+    )->Vec<FormSubmission> {
         ui.set_min_width(ui.available_width());
         if self.workspace.as_deref() != Some(&snapshot.workspace_id) {
             self.editors.clear();
@@ -676,6 +727,11 @@ impl Forms {
         }
         let e = self.editors.get_mut(&key).unwrap();
         e.refresh_conflict(snapshot);
+        if collection=="llm_profiles" {
+            let out=llm::show(ui,e,snapshot,&self.allowed,self.read_only,&mut self.requests,tail);
+            if e.llm.reload {self.editors.remove(&key);}
+            return out;
+        }
         let mut out = Vec::new();
         let no_mutations = BTreeSet::new();
         let allowed = if self.read_only {
@@ -716,41 +772,6 @@ impl Forms {
             if collection == "settings" {
                 ui.weak("도구 승인 생략(Bypass)은 현재 작업 공간에만 적용됩니다.");
             }
-        }
-        if collection == "llm_profiles" {
-            crate::theme::group(ui, "모델 사용 상태", |ui| {
-                if let Some(current) = snapshot
-                    .records("llm_profiles")
-                    .into_iter()
-                    .find(|r| r.data["is_default"] == true)
-                {
-                    ui.label(format!(
-                        "현재 기본 모델: {} · {}",
-                        current.data["name"].as_str().unwrap_or("이름 없음"),
-                        current.data["model"].as_str().unwrap_or("모델 없음")
-                    ));
-                } else {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        "기본 모델이 지정되지 않았습니다.",
-                    );
-                }
-                if let Some(saved) = e
-                    .selected
-                    .as_deref()
-                    .and_then(|id| snapshot.get("llm_profiles", id))
-                {
-                    if saved.data["is_default"] == true {
-                        ui.label("선택한 저장 모델이 현재 기본 모델입니다.");
-                    } else {
-                        if let Some(issue) = saved_profile_issue(&saved.data) {
-                            ui.weak(issue);
-                        }
-                    }
-                } else {
-                    ui.weak("모델 설정을 저장한 뒤 목록에서 저장된 모델을 선택해 기본 모델로 지정하세요.");
-                }
-            });
         }
         if e.conflict {
             ui.colored_label(
@@ -796,71 +817,6 @@ impl Forms {
                 && !e.projections.contains_key("native.skill.meta.read"));
         if loading {
             ui.weak("설정 데이터를 불러오는 중…");
-        }
-        if collection == "llm_profiles" {
-            let action_ready = can_edit
-                && !e.conflict
-                && !e.busy
-                && !loading
-                && e.pending_reads.is_empty()
-                && e.pending_secrets.is_empty()
-                && artex_core::validate_secret_parameters(
-                    &e.operation,
-                    &schema::shape(&e.params, &schema::method(&e.operation)),
-                )
-                .is_ok();
-            crate::theme::toolbar(ui, |ui| {
-                if ui
-                    .add_enabled_ui(action_ready, |ui| {
-                        crate::theme::primary_button(ui, "모델 설정 저장")
-                    })
-                    .inner
-                    .clicked()
-                {
-                    e.submit(&e.operation.clone(), e.params.clone(), allowed, &mut out);
-                }
-                if let Some(saved) = e
-                    .selected
-                    .as_deref()
-                    .and_then(|id| snapshot.get("llm_profiles", id))
-                {
-                    if ui
-                        .add_enabled(
-                            action_ready
-                                && e.can_test_saved_profile(snapshot, allowed, self.read_only),
-                            egui::Button::new("저장된 모델 연결 시험"),
-                        )
-                        .on_hover_text("미저장 편집 내용은 보내지 않고 저장된 연결로 시험합니다.")
-                        .clicked()
-                    {
-                        e.submit(
-                            "ui.testLLM",
-                            saved_model_test_params(saved),
-                            allowed,
-                            &mut out,
-                        );
-                    }
-                    if saved.data["is_default"] != true && ui.add_enabled(
-                        !self.read_only && e.can_activate_saved_profile(snapshot, allowed),
-                        egui::Button::new("기본 모델로 설정"),
-                    ).on_hover_text("저장된 설정으로 기본 모델을 지정합니다. 미저장 편집 내용은 유지되며, 연결 성공을 뜻하지는 않습니다.").clicked() {
-                        e.activate_saved_profile(snapshot, allowed, &mut out);
-                    }
-                }
-            });
-            if let Some(result) = e.projections.get("ui.testLLM") {
-                if result["ok"] == true {
-                    ui.label("연결 시험 성공");
-                } else {
-                    ui.colored_label(
-                        ui.visuals().error_fg_color,
-                        result["error"].as_str().unwrap_or("연결 시험 실패"),
-                    );
-                }
-                if let Some(ms) = result["latency_ms"].as_f64() {
-                    ui.weak(format!("응답 시간: {ms:.0} ms"));
-                }
-            }
         }
         let mut invalid_secret = false;
         ui.add_enabled_ui(can_edit && !e.conflict && !e.busy && !loading, |ui| {
@@ -1421,11 +1377,9 @@ mod tests {
         let secrets = e.secrets.clone();
         let output = render(&mut forms, &mut submissions, vec![]);
         for label in [
-            "모델 설정 저장",
-            "기본 모델로 설정",
-            "저장된 모델 연결 시험",
-            "비밀 값 저장",
-            "삭제",
+            "저장하고 연결 확인",
+            "설정만 저장",
+            "분석 기능 확인",
         ] {
             let position = output
                 .shapes
@@ -1544,7 +1498,7 @@ mod tests {
     #[test]
     fn actual_model_secret_hint_localizes_configured_and_keeps_custom_hints_and_references() {
         for (hint, expected) in [
-            ("configured", "비밀 값 등록됨"),
+            ("configured", "API 키 등록됨"),
             ("사용자 지정 안내", "저장됨: 사용자 지정 안내"),
         ] {
             let (mut s, id) = fixture();
@@ -1641,15 +1595,12 @@ mod tests {
             .collect::<Vec<_>>();
         for label in [
             "연결 설정",
-            "표시 이름",
-            "API 형식",
-            "주소",
+            "서비스",
             "모델",
             "API 키",
-            "응답 설정",
             "고급 설정",
-            "모델 설정 저장",
-            "저장된 모델 연결 시험",
+            "저장하고 연결 확인",
+            "설정만 저장",
         ] {
             assert!(
                 labels.contains(&label),

@@ -389,45 +389,9 @@ fn settlement(s: &Snapshot, task: &Record) -> (String, usize, usize, usize) {
     (task.header.version.clone(), active, pending, recovery)
 }
 
-/// A read-only native presentation of headings, lists and fenced evidence.
-/// No HTML, remote images or clickable target content is executed by this view.
+// Keep the task report and finding detail on the same native renderer.
 fn show_markdown(ui: &mut egui::Ui, report: &str) {
-    let mut fence: Option<(char, usize)> = None;
-    for line in report.lines() {
-        let trimmed = line.trim_start();
-        let marker = trimmed.chars().next().filter(|c| matches!(c, '`' | '~'));
-        if let Some((kind, width)) = fence {
-            let count = trimmed.chars().take_while(|c| *c == kind).count();
-            if count >= width && trimmed[count..].trim().is_empty() {
-                fence = None;
-                ui.add_space(6.0);
-            } else {
-                ui.add(
-                    egui::Label::new(RichText::new(line).monospace())
-                        .selectable(true)
-                        .wrap(),
-                );
-            }
-        } else if let Some(kind) =
-            marker.filter(|c| trimmed.chars().take_while(|x| x == c).count() >= 3)
-        {
-            fence = Some((kind, trimmed.chars().take_while(|c| *c == kind).count()));
-            ui.add_space(6.0);
-        } else if let Some(title) = line.strip_prefix("# ") {
-            ui.heading(title);
-        } else if let Some(title) = line.strip_prefix("## ") {
-            ui.add_space(10.0);
-            ui.separator();
-            ui.heading(title);
-        } else if let Some(title) = line.strip_prefix("### ") {
-            ui.add_space(6.0);
-            ui.strong(title);
-        } else if line.is_empty() {
-            ui.add_space(4.0);
-        } else {
-            ui.add(egui::Label::new(line).selectable(true).wrap());
-        }
-    }
+    crate::markdown::show(ui, report);
 }
 
 #[cfg(test)]

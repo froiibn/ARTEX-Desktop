@@ -1,0 +1,362 @@
+{
+  "date": "2026-12-04",
+  "baseline_commit": "a3d93230e162fa56fefecc7c23a0acf7b329d9cd",
+  "status": "windows_core_and_builtin_81_project_tools_verified_other_stated_acceptance_partial",
+  "rows": [
+    {
+      "id": "PT01",
+      "subject": "프로젝트 생성·재열기",
+      "level": "actual_ui",
+      "evidence": "project_target_new_project_preserves_existing_common_model_keys_agents_and_tools; project_native_report_duplicate_retry_captured_source_and_reopen",
+      "scope": "새 모델 형식, 닫기/재열기, ID·저장 자료 유지",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT02",
+      "subject": "이전 형식 거부",
+      "level": "static_and_layer",
+      "evidence": "Store::check_project_header; native::native_open",
+      "scope": "v1/v2 자동 덮어쓰기 금지. 구버전 바이너리로 v3를 여는 실실행은 별도",
+      "status": "partial_additional_acceptance_required"
+    },
+    {
+      "id": "PT03",
+      "subject": "공통 설정 보존",
+      "level": "actual_ui",
+      "evidence": "project_target_new_project_preserves_existing_common_model_keys_agents_and_tools; native-core shared_settings integration",
+      "scope": "기존 모델 ID·SecretRef, 에이전트·도구 설정과 프롬프트 비교; 공통 Store v2 유지; 새 프로젝트에서 보존 키 참조를 실제 gateway로 해석해 일반 대화 완료",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT04",
+      "subject": "주소 정규화",
+      "level": "storage",
+      "evidence": "project_target_storage_scope_lineage_cas_and_immutable_reports",
+      "scope": "대소문자·끝점·IDNA·URL·IPv6·zone; scoped IPv6 HTTP는 명시 지원 오류",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT05",
+      "subject": "도메인/IP 관측 분리",
+      "level": "actual_ui_and_storage",
+      "evidence": "project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_settings; observe_registered_assets",
+      "scope": "동일 localhost 서비스의 도메인/IP 보고서 분리; 실제 DNS 변경 시간 경과 수락은 별도",
+      "status": "partial_additional_acceptance_required"
+    },
+    {
+      "id": "PT06",
+      "subject": "제외·보관·발견 대상",
+      "level": "actual_ui_and_storage",
+      "evidence": "project_target_scope_reduction_stops_active_model_before_excluding; active_target; observe_registered_assets",
+      "scope": "활성 모델 요청 정리 후 제외, 발견만 된 자산은 자동 허용하지 않음",
+      "status": "partial_additional_acceptance_required"
+    },
+    {
+      "id": "PT07",
+      "subject": "다중 대상·명령 중복",
+      "level": "actual_ui_and_rpc",
+      "evidence": "project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_settings; project_native_admission_is_atomic_deduplicated_and_epoch_owned",
+      "scope": "1메시지/배치, 대상별 task/run, 같은 command 재시도 중복 없음",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT08",
+      "subject": "다중 대화·한 대상",
+      "level": "rpc",
+      "evidence": "project_native_admission_is_atomic_deduplicated_and_epoch_owned",
+      "scope": "다른 대화에서 같은 target ID 컨텍스트 누적",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT09",
+      "subject": "선택·프로젝트·epoch 전환",
+      "level": "rpc_and_regression",
+      "evidence": "project_native_admission_is_atomic_deduplicated_and_epoch_owned; workspace_switch_tests",
+      "scope": "STALE_EPOCH 및 기존 늦은 완료 격리; 다중 대상 질문 중 수동 UI 전환은 별도",
+      "status": "partial_additional_acceptance_required"
+    },
+    {
+      "id": "PT10",
+      "subject": "수락 실패·CAS",
+      "level": "rpc_and_storage",
+      "evidence": "project_native_admission_is_atomic_deduplicated_and_epoch_owned; project_target_storage_scope_lineage_cas_and_immutable_reports",
+      "scope": "stale scope/CAS 시 일부 수락·부분 저장 금지",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT11",
+      "subject": "task+conversation·첨부",
+      "level": "actual_ui_and_static",
+      "evidence": "project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_settings; host/scope.rs::scope_input",
+      "scope": "양쪽 계보와 실제 finding/대화 동작; 새 모델 다중 대상 첨부의 전용 호스트 수락은 별도",
+      "status": "partial_additional_acceptance_required"
+    },
+    {
+      "id": "PT12",
+      "subject": "자식 작업·자동 에이전트",
+      "level": "storage_and_rpc",
+      "evidence": "project_target_storage_scope_lineage_cas_and_immutable_reports; project_native_trigger_cannot_drop_or_merge_target_context",
+      "scope": "자식 task 상속/다른 부모 거부, reporter 대상 계보/타 대상 병합 방지",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT13",
+      "subject": "범위 강제·축소",
+      "level": "actual_ui_and_storage",
+      "evidence": "project_target_scope_reduction_stops_active_model_before_excluding; project_target_storage_scope_lineage_cas_and_immutable_reports; network::project_scope_tests::project_redirect_is_rejected_before_connecting_to_another_port_for_both_clients",
+      "scope": "초기/redirect 정책 연결. 임의 Shell/MCP OS egress sandbox는 제공하지 않음",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT14",
+      "subject": "미귀속·구성 기록",
+      "level": "storage_and_static",
+      "evidence": "observe_registered_assets; project_targets::augment; tool_categories",
+      "scope": "unresolved intended target 관측, 구성/맥락 도구 metadata는 검사 증거에서 제외",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT15",
+      "subject": "대상별 발견 독립",
+      "level": "storage_and_actual_ui",
+      "evidence": "project_target_storage_scope_lineage_cas_and_immutable_reports; project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_settings",
+      "scope": "동일 canonical finding의 두 link 상태·증거 독립 및 한 대상 재검증",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT16",
+      "subject": "검사 상태의 한계",
+      "level": "actual_ui_and_rpc",
+      "evidence": "project_native_report_duplicate_retry_captured_source_and_reopen; project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_settings",
+      "scope": "검사 0=not_checked, 검사 있음=partial. 안전함/전체 완료를 추정하지 않음",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT17",
+      "subject": "배치·대화 완료 상태",
+      "level": "actual_ui_and_static",
+      "evidence": "project_targets::batch_state; analysis_status::conversation_children; conversation_owns_run",
+      "scope": "관련 reporter 포함 현황/중지. 두 대상 중 한쪽 질문 대기 전용 E2E는 별도",
+      "status": "partial_additional_acceptance_required"
+    },
+    {
+      "id": "PT18",
+      "subject": "캡처 R·대상 보고서",
+      "level": "actual_ui_and_storage",
+      "evidence": "project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_settings; project_target_storage_scope_lineage_cas_and_immutable_reports",
+      "scope": "다른 대상 제외, live 변경 후 이전 발행본 불변",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT19",
+      "subject": "중복·재시도·발행",
+      "level": "rpc",
+      "evidence": "project_native_report_duplicate_retry_captured_source_and_reopen; project_native_large_utf8_report_interrupt_resume_gc_and_full_blob_bytes",
+      "scope": "중복 명령 한 보고서, 중단된 캡처 재사용, writer의 성공 revision 배정",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT20",
+      "subject": "발행 후 수정·삭제",
+      "level": "actual_ui_and_storage",
+      "evidence": "project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_settings; project::validate_transition",
+      "scope": "실제 대화 삭제 후 발행본 불변·source_message_id SET NULL·보고서 읽기 전용 재열기/내보내기",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT21",
+      "subject": "대형 UTF8·섹션·내보내기",
+      "level": "rpc_and_actual_ui",
+      "evidence": "project_native_large_utf8_report_interrupt_resume_gc_and_full_blob_bytes; project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_settings",
+      "scope": "Blob 원문/해시·한글/fence·실제 파일 export. 거대 표의 모든 페이지 수동 시각 수락은 별도",
+      "status": "partial_additional_acceptance_required"
+    },
+    {
+      "id": "PT22",
+      "subject": "보고서 중단·GC·복구",
+      "level": "rpc_and_storage",
+      "evidence": "project_native_large_utf8_report_interrupt_resume_gc_and_full_blob_bytes; project_target_storage_scope_lineage_cas_and_immutable_reports",
+      "scope": "GC 후 캡처/발행 Blob 보존, 재열기 자동 실행 없음, v3 recovery copy 유지",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT23",
+      "subject": "읽기 전용",
+      "level": "actual_ui_and_rpc",
+      "evidence": "project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_settings; project_native_report_duplicate_retry_captured_source_and_reopen",
+      "scope": "읽기 전용으로 대상 보고서 재열기/실제 파일 내보내기 성공, 새 보고서 생성 write gate 거부",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT24",
+      "subject": "중지·삭제·외부 정리",
+      "level": "actual_ui_and_regression",
+      "evidence": "project_target_scope_reduction_stops_active_model_before_excluding; native_lifecycle regression",
+      "scope": "대상 범위 변경 전 실제 모델 요청 cleanup, 대화 중지/휴지통 후 대기 전달 취소·재생성 방지 및 다른 대상 실행 유지",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT25",
+      "subject": "일반 대화·대상 분석",
+      "level": "actual_ui_and_regression",
+      "evidence": "project_target_new_project_preserves_existing_common_model_keys_agents_and_tools; project_ui::chat_action",
+      "scope": "새 프로젝트 일반 대화 실제 gateway/응답 표시; 대상 미선택=discuss, 선택=analyze, @참조는 범위 확대 권한이 아님",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT26",
+      "subject": "81개 도구·사용자 도구/MCP",
+      "level": "actual_native_ui_domain_host_sqlite_reopen",
+      "evidence": "project-tools-e2e-20261204.json; app_project_tools_e2e_tests.rs; native-project-final.log",
+      "scope": "81/81 정본 도구의 새 프로젝트·대상 경로 실제 실행·표시·재열기 통과. 실제 loopback 사용자 도구/검색 프로토콜과 호스트를 포함하며 임의 사용자 MCP 서버·외부 설치·다른 OS 전체 수락을 뜻하지 않음",
+      "status": "windows_builtin_81_verified_arbitrary_extensions_partial"
+    },
+    {
+      "id": "PT27",
+      "subject": "기존 추가 개선",
+      "level": "regression",
+      "evidence": "native-regression.log; native-latest.log",
+      "scope": "LLM 간소화·키 보호·대화 폭·Markdown·0 무제한/양수 제한·공통 설정·기존 수락 경로",
+      "status": "core_path_verified_at_stated_layer"
+    },
+    {
+      "id": "PT28",
+      "subject": "Windows·macOS·Arch",
+      "level": "partial",
+      "evidence": "standard-build-final.log; exe-self-test/native-self-test.json; exe-smoke-profile/native-window-smoke.json; project-screen.png",
+      "scope": "Windows 빌드/격리 실행. macOS·Arch 실기기 빌드/GUI·키저장소·PTY 수락 미실행",
+      "status": "partial_additional_acceptance_required"
+    }
+  ],
+  "verification_artifact": ".organization/project-tools-81-20261204/verification.json",
+  "executable_sha256": "705842df652d0bb8d9e3acc1526ee9eae6bf52502a3241402446c3670c7a7681",
+  "test_artifacts": {
+    "native-verified": {
+      "file": "native-verified.log",
+      "sha256": "0cadb80e86a9a7c45f550f6d2ca6b0f7ec19e529d0da3d7cdca002a9eb74b413",
+      "passed": 55,
+      "failed": 0,
+      "ignored": 0,
+      "suites": 1
+    },
+    "store-verified": {
+      "file": "store-verified.log",
+      "sha256": "d225e44b5dbcf1dfb6d59e4509616e630d2ffa9a73705505ab10660bd610a1be",
+      "passed": 43,
+      "failed": 0,
+      "ignored": 0,
+      "suites": 1
+    },
+    "rpc-verified": {
+      "file": "rpc-verified.log",
+      "sha256": "574140d10352a845aaf4d1b7007c46b3b04c192300cec505c0801bd1d8c8b7b7",
+      "passed": 27,
+      "failed": 0,
+      "ignored": 0,
+      "suites": 1
+    },
+    "host-verified": {
+      "file": "host-verified.log",
+      "sha256": "ebb8958638a8ef1ccb174150da7b048818a0b177b8d22539b9831df69c915416",
+      "passed": 52,
+      "failed": 0,
+      "ignored": 0,
+      "suites": 1
+    },
+    "native-core-verified": {
+      "file": "native-core-verified.log",
+      "sha256": "39d321ae68aa598239e655d38e47adc7b6c08668e595dfc8a51ff729cfcbffdc",
+      "passed": 45,
+      "failed": 0,
+      "ignored": 0,
+      "suites": 4
+    },
+    "rpc-final": {
+      "file": "rpc-final.log",
+      "sha256": "4a9f26155960e48cba28033d662106b543e43398f1b05bf0ee0194570f9c7b1a",
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "suites": 1
+    },
+    "native-target-final": {
+      "file": "native-target-final.log",
+      "sha256": "9ef09d714643bb2bc7cd6b30e0653d525f620d4324a78bb11000df34cc8c28f9",
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "suites": 1
+    },
+    "native-release-boundary": {
+      "file": "native-release-boundary.log",
+      "sha256": "40e30ba08d3a9378a725132d57c359bf65adb3407719ed68debb1c34149630eb",
+      "passed": 15,
+      "failed": 0,
+      "ignored": 0,
+      "suites": 1
+    },
+    "rpc-release-boundary": {
+      "file": "rpc-release-boundary.log",
+      "sha256": "8fd8fbf8b9790a39fdeae3d3bbc6b4d485958733c8bf47921ff35fe6dcf45470",
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0,
+      "suites": 1
+    }
+  },
+  "previous_implementation_snapshot": {
+    "status": "windows_core_verified_cross_platform_and_full_tool_acceptance_partial",
+    "executable_sha256": "a70c21efcc0c5763c867b14d75f0f94d926fcbf4438f1ef62a49647d7599fd71",
+    "verification_artifact": ".organization/project-target-implementation-20261204/verification.json"
+  },
+  "tool_followup": {
+    "report": "project-tools-e2e-20261204.md",
+    "ledger": "project-tools-e2e-20261204.json",
+    "ledger_sha256": "ed278576a620e034d8f7e4e7b0b2d7ec2ffd023bb02775284ad224343344d189",
+    "verification_artifact": ".organization/project-tools-81-20261204/verification.json",
+    "test_artifacts": {
+      "native-project-final": {
+        "file": "native-project-final.log",
+        "sha256": "91b48f0a434a5ed475960e28a039c4b5f97f39a62b28b013a10c00a0c52b48ed",
+        "passed": 27,
+        "failed": 0,
+        "ignored": 0,
+        "suites": 1
+      },
+      "tools-final": {
+        "file": "tools-final.log",
+        "sha256": "e08977451a905066925b99e104cc2f54ed85ab72593f4cfbdbe0a7ce54a76d47",
+        "passed": 50,
+        "failed": 0,
+        "ignored": 0,
+        "suites": 1
+      },
+      "native-notify-explicit": {
+        "file": "native-notify-explicit.log",
+        "sha256": "9aacafbf1e603721ee4fa398bb5428e432c2f76235057f72907af73d4c822050",
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "suites": 1
+      },
+      "workspace-final": {
+        "file": "workspace-final.log",
+        "sha256": "3951008d35a15365669be0651c70cb48a8b47223e14d511cc9b9ae2291cea51c",
+        "passed": 504,
+        "failed": 0,
+        "ignored": 0,
+        "suites": 30
+      },
+      "native-core-final": {
+        "file": "native-core-final.log",
+        "sha256": "431d57915454dfa3413ecf0c3ce7c6feb534d165a06b4736a4e52f1cfff5cb91",
+        "passed": 45,
+        "failed": 0,
+        "ignored": 0,
+        "suites": 4
+      }
+    },
+    "executable_sha256": "705842df652d0bb8d9e3acc1526ee9eae6bf52502a3241402446c3670c7a7681"
+  },
+  "test_artifacts_source_phase": "Initial project implementation; latest native tool follow-up is recorded in tool_followup.test_artifacts."
+}

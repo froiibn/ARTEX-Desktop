@@ -1,0 +1,147 @@
+{
+  "date": "2026-12-04",
+  "baseline_commit": "a3d93230e162fa56fefecc7c23a0acf7b329d9cd",
+  "intentional_change": "Directory picker replaced by profile-managed project library and name-based creation",
+  "status": "windows_criteria_passed_physical_macos_arch_not_verified",
+  "test_runs": {
+    "library-accepted": {
+      "file": "library-accepted.log",
+      "sha256": "e2d9e91d19f775ed25d2279efa4127f2364680e9acbe3d9320e748dfa0d749da",
+      "passed": 4,
+      "failed": 0,
+      "ignored": 0
+    },
+    "checkbox-verified": {
+      "file": "checkbox-verified.log",
+      "sha256": "61175f6405ca6f314e545661b729c975172e2b21cbc9b22e15856094833acfbd",
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0
+    },
+    "workbench-verified": {
+      "file": "workbench-verified.log",
+      "sha256": "ca935605c32af4a56d19a61551ee15cf551976f7425dfb0971dd06ce563e9752",
+      "passed": 18,
+      "failed": 0,
+      "ignored": 0
+    },
+    "switch-tests": {
+      "file": "switch-tests.log",
+      "sha256": "5050eef6f7cb326d45b276ce1630fab46f12ea79d52e1eb8c4e6f26d1c1c6674",
+      "passed": 3,
+      "failed": 0,
+      "ignored": 0
+    },
+    "existing-project-verified": {
+      "file": "existing-project-verified.log",
+      "sha256": "969d1647fcc9af156f974064eb69665ce996015ee63859891412139b665c486e",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "rows": [
+    {
+      "id": "PL01",
+      "subject": "경로 선택 없는 시작 화면과 좌측 목록",
+      "level": "actual_native_gpu",
+      "evidence": [
+        "accepted-empty-proof.json",
+        "accepted-existing-proof.json"
+      ],
+      "status": "passed_windows"
+    },
+    {
+      "id": "PL02",
+      "subject": "이름 입력만으로 앱 소유 위치에 v3 생성",
+      "level": "actual_native_ui_service_sqlite",
+      "evidence": [
+        "project_library_ux_empty_home_creates_by_name_and_current_selection_does_not_reopen"
+      ],
+      "status": "passed_windows"
+    },
+    {
+      "id": "PL03",
+      "subject": "확인 전 미생성·취소·Close 후 전환·자료 격리",
+      "level": "actual_native_ui_service_sqlite",
+      "evidence": [
+        "project_library_ux_switch_cancel_preserves_data_common_model_keys_and_readonly_reopen"
+      ],
+      "status": "passed_windows"
+    },
+    {
+      "id": "PL04",
+      "subject": "기존 공통 모델·키로 새 프로젝트 대화",
+      "level": "actual_native_ui_local_provider",
+      "evidence": [
+        "library-accepted.log"
+      ],
+      "status": "passed_windows",
+      "actual_model_calls": 2,
+      "limits": "Synthetic memory secrets and loopback provider, not user keys/live model reasoning. Per-workspace projection timestamps excluded; all other model data/IDs/secret references compared."
+    },
+    {
+      "id": "PL05",
+      "subject": "읽기 전용 재열기와 원래 대화·자료 표시",
+      "level": "actual_native_ui_sqlite_reopen",
+      "evidence": [
+        "library-accepted.log",
+        "existing-project-verified.log"
+      ],
+      "status": "passed_windows"
+    },
+    {
+      "id": "PL06",
+      "subject": "16개 프로젝트 발견·저장·목록 재로드",
+      "level": "storage_and_metadata",
+      "evidence": [
+        "project_library_discovers_managed_and_existing_projects_without_rewriting_their_data"
+      ],
+      "status": "passed_at_stated_layer"
+    },
+    {
+      "id": "PL07",
+      "subject": "목록 시작 시 비활성 scope·기존 파일 바이트 불변",
+      "level": "actual_built_exe_gpu_filesystem",
+      "evidence": [
+        "accepted-existing-proof.json",
+        "accepted-passive-files.json"
+      ],
+      "status": "passed_windows"
+    },
+    {
+      "id": "PL08",
+      "subject": "손상된 목록 보존·미지원/없는 항목 비활성",
+      "level": "storage_and_metadata",
+      "evidence": [
+        "project_library_keeps_corrupt_registry_and_marks_missing_or_legacy_projects"
+      ],
+      "status": "passed_at_stated_layer"
+    },
+    {
+      "id": "PL09",
+      "subject": "이름 표시·현재 프로젝트 재선택 무재열기·글꼴/선택 컨트롤",
+      "level": "actual_ui_gpu_and_related_regression",
+      "evidence": [
+        "library-accepted.log",
+        "checkbox-verified.log",
+        "accepted-active.png"
+      ],
+      "status": "passed_windows"
+    },
+    {
+      "id": "PL10",
+      "subject": "macOS·Arch 실기기 수락",
+      "level": "not_executed",
+      "evidence": [],
+      "status": "not_verified"
+    }
+  ],
+  "executable_sha256": "3b5e10ab8fead91abd9c6795b294e59fd4a5fbe92646a14cb33599c36bc35913",
+  "source_worktree_dirty": true,
+  "verification_artifact": ".organization/project-library-ux-20261204/verification.json",
+  "limits": [
+    "Existing native 81-tool evidence is retained as historical; this task did not rerun all 81 tools.",
+    "Windows isolated fixtures; not physical macOS/Arch or live user keys/sites."
+  ]
+}

@@ -272,6 +272,13 @@ pub fn primary_button(ui: &mut Ui, label: &str) -> Response {
 }
 /// Keep list selection discoverable without framing every idle control.
 pub fn list_checkbox(ui: &mut Ui, checked: &mut bool) -> Response {
+    outlined_checkbox(ui, checked, None)
+}
+/// Option labels must remain clickable while their idle checkbox stays visible.
+pub fn labeled_checkbox(ui: &mut Ui, checked: &mut bool, label: &str) -> Response {
+    outlined_checkbox(ui, checked, Some(label))
+}
+fn outlined_checkbox(ui: &mut Ui, checked: &mut bool, label: Option<&str>) -> Response {
     let p = palette(ui.visuals().dark_mode);
     ui.scope(|ui| {
         // egui paints an unchecked checkbox solely from bg_fill/bg_stroke.
@@ -300,7 +307,10 @@ pub fn list_checkbox(ui: &mut Ui, checked: &mut bool) -> Response {
                 visual.fg_stroke = Stroke::new(1.5_f32, p.selection_text);
             }
         }
-        ui.add(egui::Checkbox::without_text(checked))
+        ui.add(match label {
+            Some(label) => egui::Checkbox::new(checked,label),
+            None => egui::Checkbox::without_text(checked),
+        })
     })
     .inner
 }

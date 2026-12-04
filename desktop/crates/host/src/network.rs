@@ -9,6 +9,9 @@ use reqwest::{
 use scraper::{Html, Selector};
 use serde_json::{Value, json};
 use std::{io::Read, path::Path, time::Duration};
+// The requested HTTP identity is stable across versions and both transports.
+// External commands and MCP programs retain their own request headers.
+const HTTP_USER_AGENT: &str = "spectre";
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 fn invalid(message: &str) -> Error {
     Error::new("INVALID_PARAMS", message)
@@ -22,8 +25,8 @@ pub fn client(config: &Value) -> Result<Client> {
         .no_proxy()
         .timeout(Duration::from_millis(timeout))
         .connect_timeout(Duration::from_secs(10))
-        .redirect(reqwest::redirect::Policy::limited(10))
-        .user_agent("ARTEX-Desktop/0.1");
+        .redirect(project_redirect(config))
+        .user_agent(HTTP_USER_AGENT);
     if let Some(proxy) = config["proxy"].as_str().filter(|s| !s.is_empty()) {
         builder = builder
             .proxy(reqwest::Proxy::all(proxy).map_err(|_| invalid("Invalid network proxy"))?);
@@ -119,6 +122,7 @@ async fn execute_async(
                 .as_str()
                 .ok_or_else(|| invalid("URL required"))?,
         )?;
+        if let Some(scope)=config.get("project_scope").filter(|v|v.is_object()){if !artex_core::project::permits_url(scope,url.scheme(),url.host_str().unwrap_or(""),url.port_or_known_default(),url.path()){return Err(Error::new("PERMISSION_DENIED","URL is outside the admitted analysis target"));}}
         // HTTP error pages are reconnaissance evidence, not transport failures.
         // Preserve norma's status and inexpensive technology fingerprints too.
         let response = owned(host, context, http.get(url).send())
@@ -674,8 +678,8 @@ pub fn async_client(config: &Value) -> Result<reqwest::Client> {
         .no_proxy()
         .timeout(Duration::from_millis(timeout))
         .connect_timeout(Duration::from_secs(10))
-        .redirect(reqwest::redirect::Policy::limited(10))
-        .user_agent("ARTEX-Desktop/0.1");
+        .redirect(project_redirect(config))
+        .user_agent(HTTP_USER_AGENT);
     if let Some(proxy) = config["proxy"].as_str().filter(|s| !s.is_empty()) {
         builder = builder
             .proxy(reqwest::Proxy::all(proxy).map_err(|_| invalid("Invalid network proxy"))?);
@@ -781,4 +785,50 @@ pub fn send_custom(
             let (_, _, bytes) = read_response_async(host, context, response).await?;
             Ok((status, bytes))
         })
+}
+
+fn project_redirect(config:&Value)->reqwest::redirect::Policy {
+    let Some(scope)=config.get("project_scope").filter(|v|v.is_object()).cloned()else{return reqwest::redirect::Policy::limited(10)};
+    reqwest::redirect::Policy::custom(move|attempt|{let url=attempt.url();if !url.username().is_empty()||url.password().is_some()||!artex_core::project::permits_url(&scope,url.scheme(),url.host_str().unwrap_or(""),url.port_or_known_default(),url.path()){attempt.error("Redirect is outside the admitted analysis target")}else if attempt.previous().len()>=10{attempt.error("Redirect limit reached")}else{attempt.follow()}})
+}
+
+#[cfg(test)]
+mod project_scope_tests {
+    use super::*;
+    use std::{io::Write,net::TcpListener};
+    #[test]
+    fn project_redirect_is_rejected_before_connecting_to_another_port_for_both_clients() {
+        for asynchronous in [false,true] {
+            let outside=TcpListener::bind("127.0.0.1:0").unwrap();outside.set_nonblocking(true).unwrap();
+            let destination=outside.local_addr().unwrap();
+            let initial=TcpListener::bind("127.0.0.1:0").unwrap();let address=initial.local_addr().unwrap();
+            let server=std::thread::spawn(move|| {
+                let (mut stream,_)=initial.accept().unwrap();stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                // Inspect the actual wire header on both clients while keeping
+                // the existing redirect-before-connect safety oracle intact.
+                let mut reader=std::io::BufReader::new(&mut stream);
+                let mut headers=Vec::new();
+                loop {
+                    let mut line=String::new();
+                    assert!(std::io::BufRead::read_line(&mut reader,&mut line).unwrap()>0);
+                    if line=="\r\n" {break;}
+                    headers.push(line);
+                }
+                let agent=headers.iter().filter_map(|line|line.split_once(':'))
+                    .find(|(name,_)|name.eq_ignore_ascii_case("User-Agent"))
+                    .map(|(_,value)|value.trim()).unwrap();
+                assert_eq!(agent,"spectre");
+                println!("HTTP_USER_AGENT_CLIENT={} value={agent}",if asynchronous {"async"}else{"blocking"});
+                let reply=format!("HTTP/1.1 302 Found\r\nLocation: http://{destination}/outside\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                stream.write_all(reply.as_bytes()).unwrap();
+            });
+            let config=json!({"timeout_ms":2000,"project_scope":{"kind":"ip","address":"127.0.0.1","network_zone":"","policy":{"mode":"url","scheme":"http","port":address.port(),"path":"/allowed","include_subdomains":false}}});
+            let url=format!("http://{address}/allowed/start");
+            let error=if asynchronous {tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {async_client(&config).unwrap().get(url).send().await.unwrap_err()})}
+                else {client(&config).unwrap().get(url).send().unwrap_err()};
+            server.join().unwrap();
+            assert!(error.is_redirect(),"Expected policy rejection, not a transport timeout: {error}");
+            assert_eq!(outside.accept().unwrap_err().kind(),std::io::ErrorKind::WouldBlock,"Denied redirect connected to another target scope");
+        }
+    }
 }

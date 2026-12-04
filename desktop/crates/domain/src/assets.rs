@@ -1125,6 +1125,11 @@ pub fn plan(m: &str, p: &Value, s: &Snapshot, c: &Context) -> Result<CommandBatc
 }
 
 pub fn declared_scope(s: &Snapshot, task: &str, a: &Value, ip_literal_domain: bool) -> bool {
+    // Native task_scope rows are evidence from the old graph, not permission.
+    // Use the immutable admitted target for both explicit IDs and DSL queries.
+    if let Some(context) = crate::project_targets::task_context(s, task) {
+        return crate::project_targets::asset_within_scope(a, &context.data["scope_snapshot"]);
+    }
     let targets = direct_sources(s, task);
     for scope in s.records("task_scope") {
         if !targets.contains(text(&scope.data, "task_id")) {

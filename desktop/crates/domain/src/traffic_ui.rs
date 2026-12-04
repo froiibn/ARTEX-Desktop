@@ -117,6 +117,7 @@ fn bound<'a>(p: &Value, s: &'a Snapshot, c: &Context) -> Result<&'a Record> {
     findings_ui::query("ui.findingTraffic", p, s, c)?;
     let fid = required(p, "id")?;
     let r = record(s, "finding_traffic_bindings", required(p, "bindingId")?)?;
+    if c.task_id.as_deref().and_then(|task|crate::project_targets::task_context(s,task)).is_some_and(|ctx|r.data["target_id"]!=ctx.data["target_id"]){return Err(Error::new("PERMISSION_DENIED","Evidence is outside this target association"));}
     if r.data["finding_id"] != fid {
         return Err(Error::new("NOT_FOUND", "Evidence binding not found"));
     }

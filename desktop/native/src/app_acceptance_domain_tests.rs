@@ -849,12 +849,19 @@ fn domain_rerun_all_blocked_executes_each_worker_and_batch_task_pause_resume_rep
 
 #[test]
 fn domain_paused_worker_message_starts_dedicated_continuations_with_exact_history_and_no_replay_after_reopen() {
+    paused_worker_message_run_limit(1200);
+}
+#[test]
+fn domain_paused_worker_message_zero_limit_executes_continuations_and_reopens() {
+    paused_worker_message_run_limit(0);
+}
+fn paused_worker_message_run_limit(seconds:i64) {
     let provider=transport::LocalProvider::from_handler(|index,_|match index {0|1=>transport::Step::Hold,2=>local_answer("DOMAIN HUMAN CONTINUATIONS COMPLETE"),_=>panic!("Unexpected continuation request {index}")});let secret=new_id("secret");
     let mut f=Fixture::configured_seeded(|profile|ServiceConfig{host_factory:Some(transport::factory(profile,BTreeMap::from([(secret.clone(),"domain-human-fixture-key".into())]),transport::Probe::default())),wake_ui:None},|path| {
         worker_only_context(path);let mut store=Store::open(path).unwrap();let snapshot=store.snapshot();let task=snapshot.records("tasks")[0];let mut p=Planner::new(&snapshot,"fixture.domain.human_intent",&json!({}));
         p.insert("exploration_nodes","node",json!({"exploration_id":task.data["exploration_id"],"kind":"intent","state":"blocked","payload":{"summary":"DOMAIN HUMAN CONTINUATION INTENT"}})).unwrap();let mut b=p.done(json!({}));b.command_id=new_id("command");store.commit(b).unwrap();store.checkpoint().unwrap();
     });
-    let profile=provider::profile(&mut f,"DOMAIN HUMAN WORKER PROFILE","openai",&provider.url,&secret,false);f.setup("ui.saveAgentConfig",json!({"key":"worker","patch":{"llm_profile_id":profile}}));
+    let profile=provider::profile(&mut f,"DOMAIN HUMAN WORKER PROFILE","openai",&provider.url,&secret,false);f.setup("ui.saveAgentConfig",json!({"key":"worker","patch":{"llm_profile_id":profile,"run_seconds":seconds}}));
     let task=task(&f);let intent=f.app.handle.view().unwrap().generation.records("exploration_nodes").into_iter().find(|r|r.data["payload"]["summary"]=="DOMAIN HUMAN CONTINUATION INTENT").unwrap().header.id.clone();
     action(&mut f,Section::Tasks,Some(&task),"ui.rerunIntent",json!({"taskId":task,"intentId":intent}));worker_until(&mut f,&provider,"first human-controlled worker",|app|provider.requests().len()==1&&app.handle.view().unwrap().generation.get("exploration_nodes",&intent).unwrap().data["state"]=="running");
     let mut admitted=Vec::new();
@@ -863,13 +870,35 @@ fn domain_paused_worker_message_starts_dedicated_continuations_with_exact_histor
         let before=f.app.handle.view().unwrap();assert_eq!(before.generation.get("exploration_nodes",&intent).unwrap().data["state"],"paused");assert_eq!(before.generation.get("tasks",&task).unwrap().data["paused"],false);let old=before.generation.records("agent_runs").iter().map(|r|r.header.id.clone()).collect::<BTreeSet<_>>();
         let result=action(&mut f,Section::Tasks,Some(&task),"ui.sendWorkerMessage",json!({"taskId":task,"intentId":intent,"requestId":request,"message":format!("  {message}  ")}));assert_eq!(result["accepted"],true);assert_eq!(result["id"],intent);assert_eq!(result["request_id"],request);
         worker_until(&mut f,&provider,"human continuation reached actual provider",|app|provider.requests().len()==index+1&&(index==1||no_live_intent_runs(app,&intent)));
-        let view=f.app.handle.view().unwrap();let created=view.generation.records("agent_runs").into_iter().filter(|r|!old.contains(&r.header.id)&&r.data["intent_id"]==intent).collect::<Vec<_>>();assert_eq!(created.len(),1);let run=created[0];assert_eq!(run.data["task_id"],task);assert_eq!(run.data["engine_epoch"],view.workspace.scope.engine_epoch);admitted.push(run.header.id.clone());
+        let view=f.app.handle.view().unwrap();let created=view.generation.records("agent_runs").into_iter().filter(|r|!old.contains(&r.header.id)&&r.data["intent_id"]==intent).collect::<Vec<_>>();assert_eq!(created.len(),1);let run=created[0];assert_eq!(run.data["task_id"],task);assert_eq!(run.data["engine_epoch"],view.workspace.scope.engine_epoch);assert_eq!(run.data["deadline_at"].is_null(),seconds==0);admitted.push(run.header.id.clone());
         let turns=view.generation.records("activity").into_iter().filter(|a|a.data["node_id"]==intent&&a.data["metadata"]["worker_message_request_id"]==request).collect::<Vec<_>>();assert_eq!(turns.len(),1);let packet:Value=serde_json::from_str(turns[0].data["detail"]["text"].as_str().unwrap()).unwrap();assert_eq!(packet["text"],message);assert_eq!(packet["display_text"],message);assert_eq!(packet["run_id"],run.header.id);
         let wire=provider.requests()[index].clone();let users=wire["messages"].as_array().unwrap().iter().filter(|m|m["role"]=="user").map(|m|m["content"].to_string()).collect::<Vec<_>>();assert_eq!(users.iter().filter(|s|s.contains(message)).count(),1);
         if index==2 {assert_eq!(users.iter().filter(|s|s.contains("DOMAIN HUMAN FIRST")).count(),1);assert!(users.iter().position(|s|s.contains("DOMAIN HUMAN FIRST")).unwrap()<users.iter().position(|s|s.contains("DOMAIN HUMAN SECOND")).unwrap());assert_eq!(run.data["parent_run_id"],admitted[0]);}
     }
     f.reopen_acceptance(true);for _ in 0..4 {f.frame(vec![]);}assert_eq!(provider.requests().len(),3);
     let history=query(&mut f,Section::Logs,None,"ui.activityHistory",json!({"task":task,"session":format!("intent:{intent}"),"limit":30}),"DOMAIN HUMAN FIRST");assert!(history.to_string().contains("DOMAIN HUMAN SECOND"));f.source_result_visible("ui.activityHistory",None,"DOMAIN HUMAN SECOND");
-    let view=f.app.handle.view().unwrap();for id in &admitted {assert!(view.generation.get("agent_runs",id).is_some());}assert_eq!(view.generation.records("activity").iter().filter(|a|a.data["node_id"]==intent&&a.data["metadata"]["worker_message_request_id"].is_string()).count(),2);
+    let view=f.app.handle.view().unwrap();for id in &admitted {assert_eq!(view.generation.get("agent_runs",id).unwrap().data["deadline_at"].is_null(),seconds==0);}assert_eq!(view.generation.records("activity").iter().filter(|a|a.data["node_id"]==intent&&a.data["metadata"]["worker_message_request_id"].is_string()).count(),2);
     f.shutdown();assert_eq!(provider.finish().len(),3);accepted(&["ui.sendWorkerMessage"],"domain_paused_worker_message_starts_dedicated_continuations_with_exact_history_and_no_replay_after_reopen");
+}
+
+#[test]
+fn domain_blob_finding_report_reads_real_body_renders_and_reopens_readonly() {
+    let markdown=format!("## BLOB_FINDING_RENDERED\n\n**BLOB_IMPORTANT_RENDERED**\n\n{}", "Stored report evidence. ".repeat(5000));
+    let mut f=Fixture::configured_seeded(|_|ServiceConfig::default(),|path| {
+        seeded_domain(path);let mut store=Store::open(path).unwrap();let blob=store.blob_put(markdown.as_bytes(),"text/plain").unwrap();let snapshot=store.snapshot();
+        let record=snapshot.records("findings").into_iter().find(|r|r.data["name"]=="DOMAIN FINDING CONTEXT").unwrap();let mut data=record.data.clone();data["report"]=json!({"text":null,"blob":blob});
+        let mut plan=Planner::new(&snapshot,"fixture.markdown.report",&json!({}));plan.put("findings",&record.header.id,data);let mut batch=plan.done(json!({}));batch.command_id=new_id("command");store.commit(batch).unwrap();store.checkpoint().unwrap();
+    });
+    let saved=row(&f,"findings","name","DOMAIN FINDING CONTEXT");assert!(saved.data["report"]["blob"].is_object());
+    for readonly in [false,true] {
+        if readonly {f.reopen_acceptance(true);}
+        select(&mut f,Section::Findings,Some(&saved.header.id));f.app.drawer.open=false;
+        f.click_visible("발견 보고서 불러오기");f.until(|app|app.pending.is_empty()&&app.panes.projection.get("ui.getFinding").is_some_and(|p|p["id"]==saved.header.id));
+        f.click_visible("발견 보고서 본문 불러오기");f.until(|app|app.pending.is_empty()&&app.panes.projection.get("ui.getFinding").is_some_and(|p|p["report"]["text"].is_string()));
+        assert!(f.app.error.is_none(),"{:?}",f.app.error);assert_eq!(f.app.panes.projection["ui.getFinding"]["report"]["text"],markdown);
+        f.assert_drawer_texts(&["BLOB_FINDING_RENDERED","BLOB_IMPORTANT_RENDERED"]);
+        let text=Fixture::texts(&f.frame(vec![])).join("\n");assert!(!text.contains("## BLOB_FINDING_RENDERED")&&!text.contains("**BLOB_IMPORTANT_RENDERED**"));
+        assert_eq!(f.app.handle.view().unwrap().generation.get("findings",&saved.header.id),Some(&saved));
+    }
+    f.shutdown();
 }

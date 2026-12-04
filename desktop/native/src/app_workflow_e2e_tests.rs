@@ -7,6 +7,7 @@ struct Fixture {
     ctx: egui::Context,
     _dir: tempfile::TempDir,
     path: PathBuf,
+    screen_size: egui::Vec2,
 }
 impl Fixture {
     fn new() -> Self {
@@ -67,8 +68,13 @@ impl Fixture {
             forms,
             source_operations: SourceOperations::default(),
             graph: Graph::default(),
+            project:Default::default(),
             pending: HashMap::new(),
             recent: Vec::new(),
+            projects: Vec::new(),
+            project_home: false,
+            project_name_focus: false,
+            project_open_read_only: false,
             profile,
             workspace_name: "ARTEX".into(),
             search: String::new(),
@@ -112,6 +118,7 @@ impl Fixture {
             ctx,
             _dir: dir,
             path,
+            screen_size: egui::vec2(1600.,6000.),
         };
         fixture.app.submit(
             NativeAction::Open(OpenOptions {
@@ -184,6 +191,12 @@ impl Fixture {
         self.frame(vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:true,modifiers:Default::default()}]);
         self.frame(vec![egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:false,modifiers:Default::default()},egui::Event::Text(text.into())]);
         self.click_visible("보내기 · Ctrl+Enter");
+        if self.app.handle.view().is_some_and(|v|v.workspace.project_model_version==artex_core::project::MODEL_VERSION) {
+            let (action,pinned,scope)=self.app.pending.values().find_map(|p|match p {Purpose::ProjectPrepare{action,pinned,scope,..}=>Some((action,pinned,scope)),_=>None}).expect("Project composer must submit typed Prepare");
+            assert_eq!(&pinned.workspace.scope,scope);
+            assert!(matches!(action,artex_core::project::Mutation::SendMessage{conversation_id,message,..}if conversation_id==cid&&message==text));
+            println!("APP_CONNECTED actual composer click -> typed project Prepare {cid}");return;
+        }
         let (expected,pinned,scope,then)=self.prepare("ui.sendConversationMessage");
         assert_eq!(expected,vec![crate::model::expected(pinned.generation.get("conversations",cid).unwrap())]);
         let params=self.app.pending.values().find_map(|p|match p {Purpose::Prepare{method,params,..} if method=="ui.sendConversationMessage"=>Some(params),_=>None}).unwrap();
@@ -291,7 +304,7 @@ impl Fixture {
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
-                    egui::vec2(1600., 6000.),
+                    self.screen_size,
                 )),
                 events,
                 ..Default::default()
@@ -508,7 +521,8 @@ fn actual_app_profile_delete_unavailable_selection_create_and_archive_restore_re
     );
 
     select(&mut fixture, Section::Models, Some(&drop_profile));
-    fixture.click("이 항목을 삭제하는 것을 확인합니다.");
+    fixture.click_visible("연결 삭제");
+    fixture.click_visible("이 항목을 삭제하는 것을 확인합니다.");
     let profile_before = fixture
         .app
         .handle
@@ -764,7 +778,9 @@ fn actual_app_form_conflict_lock_and_post_click_prepare_keep_original_cas() {
     let mut fixture = Fixture::new();
     let profile = configured_profile(&mut fixture, "Original profile draft");
     select(&mut fixture, Section::Models, Some(&profile));
-    fixture.click("이 항목을 삭제하는 것을 확인합니다.");
+    fixture.click_visible("연결 이름 (선택)");
+    fixture.click_visible("연결 삭제");
+    fixture.click_visible("이 항목을 삭제하는 것을 확인합니다.");
     fixture.click("삭제");
     let (expected, pinned, scope, then) = fixture.prepare("ui.deleteLLMProfile");
     let original = pinned
@@ -813,16 +829,16 @@ fn actual_app_form_conflict_lock_and_post_click_prepare_keep_original_cas() {
             .values()
             .any(|p| matches!(p, Purpose::Prepare { .. } | Purpose::FormsSave { .. }))
     });
+    fixture.scroll_drawer_top();
     let output = fixture.frame(vec![]);
     let visible = Fixture::texts(&output).join("\n");
     assert!(
         visible.contains("VERSION_CONFLICT"),
         "Actual app did not display original-version rejection: {visible}"
     );
-    assert!(
-        visible.contains("Original profile draft"),
-        "Editor draft must survive rejected deletion: {visible}"
-    );
+    // The name input is now in a collapsible setup section. Inspect its actual
+    // scrolled glyphs (including nested TextEdit shapes), not the renamed row.
+    fixture.assert_drawer_texts(&["Original profile draft"]);
     assert_eq!(
         fixture
             .app
@@ -843,7 +859,7 @@ fn actual_app_form_conflict_lock_and_post_click_prepare_keep_original_cas() {
             .any(|p| matches!(p,Purpose::Prepare{method,..} if method=="ui.deleteLLMProfile"))
     );
     // A rendered stale editor locks the deletion button before admission too.
-    fixture.click("삭제");
+    fixture.click_visible("삭제");
     assert!(
         !fixture
             .app
@@ -927,3 +943,12 @@ mod acceptance_config;
 mod acceptance_tools;
 #[path="app_acceptance_general_tests.rs"]
 mod acceptance_general;
+
+#[path="app_llm_setup_e2e_tests.rs"]
+mod llm_setup;
+
+#[path="app_project_target_e2e_tests.rs"]
+mod project_target;
+
+#[path="app_project_library_e2e_tests.rs"]
+mod project_library_ux;

@@ -118,7 +118,7 @@ save('entities.v1.schema.json', { $schema:dialect, $id:'urn:artex:entities:1', $
 save('agent-message.v1.schema.json', { $schema:dialect, $id:'urn:artex:agent-message:1', ...agentMessage, $defs:{ ...common, ConversationRequest:request } });
 const allCollections = [...Object.keys(prefixes), 'agent_runs','tool_invocations','domain_events','agent_messages','agent_deliveries','conversation_requests','steering_messages','command_receipts','user_questions','memory_records','resource_files','agent_features','task_runtime','traffic_records'];
 const recordTypes = { agent_runs:'Run',tool_invocations:'ToolInvocation',domain_events:'DomainEvent',agent_messages:'AgentMessage',agent_deliveries:'AgentDelivery',conversation_requests:'ConversationRequest',steering_messages:'SteeringMessage',command_receipts:'CommandReceipt',user_questions:'UserQuestion',memory_records:'MemoryRecord',resource_files:'ResourceFile',agent_features:'AgentFeatures',task_runtime:'TaskRuntime' };
-save('collection-registry.v1.json',{ version:'1.0', collections:[...model.tables.map(t => ({ collection:t.name, schema:t.name, id_prefix:t.id_prefix, source:t.source, kind:t.destination })), ...Object.entries(recordTypes).map(([collection,schema]) => ({ collection, schema, kind:'workspace_collection', id_prefix:{Run:'run',ToolInvocation:'invocation',DomainEvent:'event',AgentMessage:'message',AgentDelivery:'delivery',ConversationRequest:'message',SteeringMessage:'steering',CommandReceipt:'command',UserQuestion:'question',MemoryRecord:'memory',ResourceFile:'resource',AgentFeatures:'agentfeature',TaskRuntime:'taskruntime'}[schema] })), {collection:'traffic_records',kind:'read_projection',schema:'exchanges+exchange_bodies',id_prefix:'traffic'}] });
+save('collection-registry.v1.json',{ version:'1.0', collections:[...model.tables.map(t => ({ collection:t.name, schema:t.name, id_prefix:t.id_prefix, source:t.source, kind:t.destination })), ...Object.entries(recordTypes).map(([collection,schema]) => ({ collection, schema, kind:'workspace_collection', id_prefix:{Run:'run',ToolInvocation:'invocation',DomainEvent:'event',AgentMessage:'message',AgentDelivery:'delivery',ConversationRequest:'message',SteeringMessage:'steering',CommandReceipt:'command',UserQuestion:'question',MemoryRecord:'memory',ResourceFile:'resource',AgentFeatures:'agentfeature',TaskRuntime:'taskruntime'}[schema] })), {collection:'traffic_records',kind:'read_projection',schema:'exchanges+exchange_bodies',id_prefix:'traffic'}, ...JSON.parse(fs.readFileSync(path.join(root,'desktop/contracts/project-target.v1.schema.json'),'utf8')).collections] });
 const methods = {
  'system.hello':obj({ versions:array(str), host_epoch:id('epoch'), capabilities:array(str) }),
  'system.ping':obj({}), 'system.shutdown':obj({ mode:{ enum:['pause','cancel'] } }),
@@ -288,6 +288,12 @@ for (const op of ui.operations) {
   const properties = Object.fromEntries(op.parameters.map(p => [p.name, wire(p.schema,ctx,p.name)]));
   methods[op.method] = obj(properties, op.parameters.filter(p => !p.optional).map(p => p.name));
 }
+// Native LLM setup extensions preserve the original optional-free wire behavior.
+const desktopOptionalParameters=[{"method":"ui.saveLLMProfile","field":"p.make_default","type":"boolean","meaning":"Atomic profile save/default selection; omitted preserves source behavior."},{"method":"ui.testLLM","field":"probe_tools","type":"boolean","meaning":"Nonce-bound response-only tool capability probe; executes no tool."},{"method":"ui.testLLM","field":"candidate","type":"W37","meaning":"Normalize the complete draft without saving; preserve original probe behavior when omitted."}];
+const profileWire=wireDefs[methods['ui.saveLLMProfile'].properties.p.$ref.split('/').at(-1)];
+profileWire.properties.make_default={"type": "boolean", "description": "Desktop: atomically save this profile and select it as default when true. Omitted keeps existing default semantics."};
+methods['ui.testLLM'].properties.probe_tools={"type": "boolean", "description": "Desktop: verify a nonce-bound, side-effect-free tool-call response; no tool is executed."};
+methods['ui.testLLM'].properties.candidate={...{"$ref": "#/$defs/W37", "description": "Desktop: complete unsaved profile, normalized by the same pure domain save planner without committing."},$ref:methods['ui.saveLLMProfile'].properties.p.$ref};
 methods['ui.recoverTaskBudget']=obj({id:id('task'),mode:{enum:['use_recorded','override']},elapsedActiveMs:nullable(uint)});
 methods['ui.chatUpload'].allOf=[
  {if:{properties:{scope:{const:'task'}},required:['scope']},then:{properties:{id:id('task')}}},
@@ -298,7 +304,7 @@ for (const r of routeRegistry.routes) if (r.disposition !== 'removed_os_session'
   methods[r.rpc_method] ??= obj({ route_id:{ enum:[] }, path:{ type:'object' }, query:{ type:'object' }, body:{}, blob_ref:nullable(ref('BlobRef')) }, ['route_id','path','query','body']);
   methods[r.rpc_method].properties.route_id.enum.push(r.route_id);
 }
-const workspaceResult = obj({ workspace_id:id('workspace'), name:str, format_version:{ enum:[1,2] }, commit_seq:uint, read_only:bool, recovery:{ type:'object' }, capabilities:array(str) });
+const workspaceResult = obj({ workspace_id:id('workspace'), name:str, format_version:{ enum:[1,2,3] }, project_model_version:{type:'integer',enum:[0,1]}, commit_seq:uint, read_only:bool, recovery:{ type:'object' }, capabilities:array(str) }, ['workspace_id','name','format_version','commit_seq','read_only','recovery','capabilities']);
 const executionResult = obj({ execution_id:id('exec'),state:{ enum:['prepared','running','completed','failed','cancelled','unknown'] },exit_code:nullable({ type:'integer' }),output_ref:nullable(ref('BlobRef')),last_cursor:uint },['execution_id','state']);
 const results = {
  'system.hello':obj({ protocol:{ const:'artex-rpc/1.0' }, engine_epoch:id('epoch'),engine_version:str,store_format:{ const:1 },max_frame_bytes:{ const:1048576 },max_blob_chunk:{ const:65536 },read_only:bool,workspace_id:nullable(id('workspace')),commit_seq:uint,capabilities:array(str) }),
@@ -328,7 +334,7 @@ for(const method of ['task.recover_budget','ui.recoverTaskBudget']) results[meth
 // The Go chat endpoint has both immediate responses and asynchronous LLM admission.
 results['ui.chat'] = obj({reply:str,status:str,mode:str},['mode']);
 for (const method of ['ui.conversationMsgDetail','ui.activityDetail']) if(results[method]?.type==='string') results[method]=ref('Body');
-save('ui-wire-overrides.v1.json',{version:'1.0',identity_fields:wireOverrides,source:'ui-dtos.v1.json',wire_definitions:'rpc.v1.schema.json',rules:'desktop-implementation-spec.md#원본-api의-전환과-dto-변환'});
+save('ui-wire-overrides.v1.json',{version:'1.0',identity_fields:wireOverrides,desktop_optional_parameters:desktopOptionalParameters,source:'ui-dtos.v1.json',wire_definitions:'rpc.v1.schema.json',rules:'desktop-implementation-spec.md#원본-api의-전환과-dto-변환'});
 const errorCodes = { INVALID_REQUEST:-32600,INVALID_PARAMS:-32602,METHOD_NOT_FOUND:-32601,PARSE_ERROR:-32700 };
 for (const c of ['VERSION_MISMATCH','WORKSPACE_NOT_OPEN','STALE_EPOCH','NOT_FOUND','VERSION_CONFLICT','EVIDENCE_CONFLICT','COMMAND_ID_REUSE','PERMISSION_DENIED','FEATURE_DISABLED','BUSY','CANCELLED','TIMEOUT','SIZE_LIMIT','IO_FAILURE','CORRUPT_STORE','RECOVERY_REQUIRED','RESYNC_REQUIRED','EXTERNAL_FAILURE','REQUEST_CYCLE','ALREADY_COMPLETED','CURSOR_EXPIRED']) errorCodes[c] = -32001-Object.keys(errorCodes).length+4;
 const rpcContract = { $schema:dialect, $id:'urn:artex:rpc:1', $defs:{ ...common, ...wireDefs,
