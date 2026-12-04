@@ -1,0 +1,282 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-04",
+  "base_commit": "f611375ef72f7f712deb7d5081d2ec896cff7deb",
+  "source_worktree_dirty": true,
+  "application_version": "0.2.0",
+  "scope": "Windows isolated actual native windows; physical developer GPU and OS WARP CPU; original RPC/tool parity is not requalified by graphics tests.",
+  "user_vm_verified": false,
+  "macos_arch_physical_verified": false,
+  "matrices": {
+    "debug": {
+      "passed": true,
+      "cases": 8,
+      "report_sha256": "7fe26e34ad167abd7b788c744523d0a3d3b88cdd5d9afe34da185b6060c7f246",
+      "executable_sha256": "c1e1f3503087410a8973d3892e0ee36c7d27dc6ed0de05f644f18ce9529cde11",
+      "results": [
+        {
+          "mode": "auto",
+          "scene": "home",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "DiscreteGpu",
+            "driver": "32.0.16.2114",
+            "driver_info": "",
+            "name": "NVIDIA GeForce RTX 3060",
+            "software": false
+          },
+          "rendered_section_count": 0,
+          "orderly_shutdown": true,
+          "capture_sha256": "191be42f799b2cbc91718d8afdce7e9dc4175f87cf5b2b6b3e5a98cdcce5fbf6"
+        },
+        {
+          "mode": "auto",
+          "scene": "project",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "DiscreteGpu",
+            "driver": "32.0.16.2114",
+            "driver_info": "",
+            "name": "NVIDIA GeForce RTX 3060",
+            "software": false
+          },
+          "rendered_section_count": 24,
+          "orderly_shutdown": true,
+          "capture_sha256": "018aa5c8f347d581ed8717d440b6c5b2c6154a5fcb6a6bd789202f60ce385593"
+        },
+        {
+          "mode": "software",
+          "scene": "home",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "Cpu",
+            "driver": "10.0.26100.9818",
+            "driver_info": "",
+            "name": "Microsoft Basic Render Driver",
+            "software": true
+          },
+          "rendered_section_count": 0,
+          "orderly_shutdown": true,
+          "capture_sha256": "fd46bab1c717af54cd1c02319ae53f32a17158b378ebb0ea78506f54f92cfebc"
+        },
+        {
+          "mode": "software",
+          "scene": "project",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "Cpu",
+            "driver": "10.0.26100.9818",
+            "driver_info": "",
+            "name": "Microsoft Basic Render Driver",
+            "software": true
+          },
+          "rendered_section_count": 24,
+          "orderly_shutdown": true,
+          "capture_sha256": "777956d8d70c2d7247d6dec67e397a6685da216a6a62f286ea411d20b93bfcde"
+        },
+        {
+          "mode": "hardware",
+          "scene": "home",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "DiscreteGpu",
+            "driver": "32.0.16.2114",
+            "driver_info": "",
+            "name": "NVIDIA GeForce RTX 3060",
+            "software": false
+          },
+          "rendered_section_count": 0,
+          "orderly_shutdown": true,
+          "capture_sha256": "191be42f799b2cbc91718d8afdce7e9dc4175f87cf5b2b6b3e5a98cdcce5fbf6"
+        },
+        {
+          "mode": "hardware",
+          "scene": "project",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "DiscreteGpu",
+            "driver": "32.0.16.2114",
+            "driver_info": "",
+            "name": "NVIDIA GeForce RTX 3060",
+            "software": false
+          },
+          "rendered_section_count": 24,
+          "orderly_shutdown": true,
+          "capture_sha256": "018aa5c8f347d581ed8717d440b6c5b2c6154a5fcb6a6bd789202f60ce385593"
+        },
+        {
+          "mode": "opengl",
+          "scene": "home",
+          "renderer": "OpenGL",
+          "adapter": null,
+          "rendered_section_count": 0,
+          "orderly_shutdown": true,
+          "capture_sha256": "c5c96403738073bb957d66836a66d6f839d59528121a5f36980da4078c1b4c96"
+        },
+        {
+          "mode": "opengl",
+          "scene": "project",
+          "renderer": "OpenGL",
+          "adapter": null,
+          "rendered_section_count": 24,
+          "orderly_shutdown": true,
+          "capture_sha256": "644da209ddcecc81915f6957a7a8d2a13b5fd43b6249f4065dc11542c7735797"
+        }
+      ]
+    },
+    "optimized": {
+      "passed": true,
+      "cases": 8,
+      "report_sha256": "663920550f38f2f76f6769a4ed11f59ce665cc5b66fecdf1358eaf71588a3139",
+      "executable_sha256": "7a1d1836e208050c9272f1dd4620f9f607d73ecc6a1b6a1505d4cf058ac1ddbe",
+      "results": [
+        {
+          "mode": "auto",
+          "scene": "home",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "DiscreteGpu",
+            "driver": "32.0.16.2114",
+            "driver_info": "",
+            "name": "NVIDIA GeForce RTX 3060",
+            "software": false
+          },
+          "rendered_section_count": 0,
+          "orderly_shutdown": true,
+          "capture_sha256": "191be42f799b2cbc91718d8afdce7e9dc4175f87cf5b2b6b3e5a98cdcce5fbf6"
+        },
+        {
+          "mode": "auto",
+          "scene": "project",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "DiscreteGpu",
+            "driver": "32.0.16.2114",
+            "driver_info": "",
+            "name": "NVIDIA GeForce RTX 3060",
+            "software": false
+          },
+          "rendered_section_count": 24,
+          "orderly_shutdown": true,
+          "capture_sha256": "018aa5c8f347d581ed8717d440b6c5b2c6154a5fcb6a6bd789202f60ce385593"
+        },
+        {
+          "mode": "software",
+          "scene": "home",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "Cpu",
+            "driver": "10.0.26100.9818",
+            "driver_info": "",
+            "name": "Microsoft Basic Render Driver",
+            "software": true
+          },
+          "rendered_section_count": 0,
+          "orderly_shutdown": true,
+          "capture_sha256": "397915360dceee3ad060725a0c9b92a0da9bb564aaa5d641a581d9da11275a1e"
+        },
+        {
+          "mode": "software",
+          "scene": "project",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "Cpu",
+            "driver": "10.0.26100.9818",
+            "driver_info": "",
+            "name": "Microsoft Basic Render Driver",
+            "software": true
+          },
+          "rendered_section_count": 24,
+          "orderly_shutdown": true,
+          "capture_sha256": "4f7d9f8f73b87ea05e4203f433a723f2d62250ce6c44384b2b91737ea7eb2b47"
+        },
+        {
+          "mode": "hardware",
+          "scene": "home",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "DiscreteGpu",
+            "driver": "32.0.16.2114",
+            "driver_info": "",
+            "name": "NVIDIA GeForce RTX 3060",
+            "software": false
+          },
+          "rendered_section_count": 0,
+          "orderly_shutdown": true,
+          "capture_sha256": "191be42f799b2cbc91718d8afdce7e9dc4175f87cf5b2b6b3e5a98cdcce5fbf6"
+        },
+        {
+          "mode": "hardware",
+          "scene": "project",
+          "renderer": "Wgpu",
+          "adapter": {
+            "backend": "Dx12",
+            "device_type": "DiscreteGpu",
+            "driver": "32.0.16.2114",
+            "driver_info": "",
+            "name": "NVIDIA GeForce RTX 3060",
+            "software": false
+          },
+          "rendered_section_count": 24,
+          "orderly_shutdown": true,
+          "capture_sha256": "f07f4d422781ff49e19cda6b78df1fadb75a8180642f9f3e3709df7fbdd936b9"
+        },
+        {
+          "mode": "opengl",
+          "scene": "home",
+          "renderer": "OpenGL",
+          "adapter": null,
+          "rendered_section_count": 0,
+          "orderly_shutdown": true,
+          "capture_sha256": "c5c96403738073bb957d66836a66d6f839d59528121a5f36980da4078c1b4c96"
+        },
+        {
+          "mode": "opengl",
+          "scene": "project",
+          "renderer": "OpenGL",
+          "adapter": null,
+          "rendered_section_count": 24,
+          "orderly_shutdown": true,
+          "capture_sha256": "644da209ddcecc81915f6957a7a8d2a13b5fd43b6249f4065dc11542c7735797"
+        }
+      ]
+    }
+  },
+  "native_related_regression": {
+    "passed": 16,
+    "failed": 0,
+    "ignored_default": 1,
+    "log_sha256": "f6d7d3d4f8eaf68e3ec5649578ec862c8956d36b5cec449782ea3ea7041ead08"
+  },
+  "explicit_real_device_failure_and_warp": {
+    "passed": 1,
+    "actual_result": {
+      "failed_gpu_devices": 1,
+      "selected": {
+        "backend": "Dx12",
+        "device_type": "Cpu",
+        "driver": "10.0.26100.9818",
+        "driver_info": "",
+        "name": "Microsoft Basic Render Driver",
+        "software": true
+      }
+    },
+    "log_sha256": "82007e73a8bbb5669ae88c8bc477b26c439e97c0a2c65bb13042d30853eebbbc"
+  },
+  "optimized_service_self_test_exit_code": 0,
+  "notes": [
+    "First debug matrix rejected a closed service scope as if it were still active. That failed evidence is retained separately. Final scope proof is recorded from the real Ready render stage and retained after normal service shutdown.",
+    "Previous published preview.7 is unchanged; no new GitHub release is asserted by this local build."
+  ]
+}

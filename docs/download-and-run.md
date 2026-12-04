@@ -1,9 +1,9 @@
-# 시험 빌드 다운로드와 실행
+# 다운로드와 실행
 
-Windows x64의 `v0.2.0-preview.7` 시험 배포를 다운로드할 수 있다. 로그인 없이 내려받을 수 있다. [이번 버전 변경 내역](release-preview7.md)을 참고한다.
+Windows x64의 `v0.2.0` 배포를 다운로드할 수 있다. 로그인 없이 내려받을 수 있다. [이번 버전 변경 내역](release-0.2.0.md)을 참고한다.
 
-1. [릴리스 페이지](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.0-preview.7)에 접속한다.
-2. Assets에서 `ARTEX-Desktop-v0.2.0-preview.7-windows-x64.zip`을 받는다. 소스 ZIP은 직접 빌드할 때 사용한다.
+1. [릴리스 페이지](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.0)에 접속한다.
+2. Assets에서 `ARTEX-Desktop-v0.2.0-windows-x64.zip`을 받는다. 소스 ZIP은 직접 빌드할 때 사용한다.
 3. ZIP 전체를 쓰기 가능한 폴더에 압축 해제한다.
 4. `ARTEX-Windows-x64` 폴더의 `ARTEX.exe`를 실행한다. 설치 프로그램은 없다.
 5. 첫 화면에서 이름을 입력하고 **프로젝트 만들기**를 누른다. 저장 폴더는 앱이 관리한다. 이후에는 좌측 **내 프로젝트** 목록에서 선택한다.
@@ -13,6 +13,16 @@ Windows x64의 `v0.2.0-preview.7` 시험 배포를 다운로드할 수 있다. �
 기본 앱에는 Rust, Go, Python, Node/npm, PostgreSQL, WebView의 별도 설치가 필요하지 않다. Nmap·Python·셸·사용자 MCP 등의 외부 도구는 해당 기능을 실행할 때 필요한 프로그램을 별도로 설치해야 한다. 외부 도구와 API 키는 다운로드 파일에 포함하지 않는다.
 
 이 실행 파일에는 코드 서명이 없다. Windows 보안 정책에 따라 실행 경고 또는 차단이 발생할 수 있다. 이번 버전의 배포·실행 검증 범위는 Windows x64다. 과거 버전의 다중 OS CI 결과를 이번 버전의 검증으로 간주하지 않는다. macOS·Arch Linux 실기기 수락 검증과 다운로드 패키지는 별도 작업이다. 설치·자동 업데이트 기능도 포함하지 않는다.
+
+## 가상머신과 그래픽 호환성
+
+v0.2.0은 Windows에서 OpenGL 대신 DX12를 기본으로 사용하고, GPU 장치 생성이 실패하면 Windows 내장 WARP CPU 렌더러를 시도한다. 별도 Mesa DLL을 설치할 필요가 없다. CPU 렌더링을 직접 지정하려면 앱을 종료하고 다음처럼 실행한다.
+
+```powershell
+.\ARTEX.exe --renderer software
+```
+
+[렌더러 옵션·진단·검증 범위](windows-graphics-compatibility.md)를 참고한다. 실제 Windows GPU와 WARP CPU로 창을 검증했으며, 사용자 VM 자체와 macOS·Arch 실기기를 모두 검증했다는 뜻은 아니다.
 
 ## 기존 버전에서 업데이트
 
@@ -27,9 +37,9 @@ LLM·키·에이전트·도구·스킬 공통 설정은 업무 자료 초기화 
 같은 릴리스의 `SHA256SUMS.txt`로 다운로드한 ZIP을 확인한다.
 
 ```powershell
-Get-FileHash .\ARTEX-Desktop-v0.2.0-preview.7-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\ARTEX-Desktop-v0.2.0-windows-x64.zip -Algorithm SHA256
 ```
 
 패키지의 `BUILD-INFO.json`에 실행 파일 SHA-256과 이 실행 파일을 빌드한 정확한 소스 commit이 기록된다. 대응 소스 ZIP과 태그는 이 고정 commit을 가리킨다. main의 후속 CI·시험·문서 보완은 기존 배포 파일과 구분한다. 압축에는 라이선스 자료와 빌드 정보가 포함된다. 원작자·출처와 수정 사항은 [ARTEX 안내](../ARTEX_NOTICE.md)를 참고한다.
 
-같은 릴리스의 `ARTEX-Desktop-v0.2.0-preview.7-source.zip` 및 Git 태그에 소스와 잠금 파일·빌드 스크립트가 있다. 빌드 방법은 저장소 README와 `desktop/native/README.md`를 따른다. 사용자 데이터는 프로젝트와 OS 설정·자격 증명 저장소에 별도로 보관되므로 업데이트 시 실행 파일 교체와 프로젝트 삭제를 혼동하지 않는다.
+같은 릴리스의 `ARTEX-Desktop-v0.2.0-source.zip` 및 Git 태그에 소스와 잠금 파일·빌드 스크립트가 있다. 빌드 방법은 저장소 README와 `desktop/native/README.md`를 따른다. 사용자 데이터는 프로젝트와 OS 설정·자격 증명 저장소에 별도로 보관되므로 업데이트 시 실행 파일 교체와 프로젝트 삭제를 혼동하지 않는다.

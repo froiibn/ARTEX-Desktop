@@ -1,6 +1,6 @@
 [package]
 name = "artex-native"
-version = "0.2.0-preview.7"
+version = "0.2.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "Integrated Rust desktop application for ARTEX"
@@ -22,6 +22,12 @@ rfd = "0.15"
 image = { version = "0.25", default-features = false, features = ["png"] }
 directories = "6"
 uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# DX12 includes the OS WARP CPU adapter; no OpenGL/Mesa installer is required.
+eframe = { version = "=0.33.3", default-features = false, features = ["wgpu"] }
+wgpu = { version = "=27.0.1", default-features = false, features = ["dx12"] }
+pollster = "=0.4.0"
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 tray-icon = { version = "=0.26.0", default-features = false }

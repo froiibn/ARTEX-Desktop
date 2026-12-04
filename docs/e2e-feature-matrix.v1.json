@@ -59146,6 +59146,13 @@
       "verification": "D:\\Artex\\.organization\\report-rendering-20261204\\verification.json",
       "sha256": "3ada2742b298847cbd6ca33c6d71a6e18324402721cd6e0829027735475b36c6",
       "full_parity_qualified": false
+    },
+    {
+      "date": "2026-12-04",
+      "scope": "Windows renderer compatibility: native auto/GPU, WARP CPU and explicit OpenGL home/project windows, actual failed GPU device fallback. Component evidence only; no new original RPC/tool E2E qualification.",
+      "report": "docs/windows-graphics-acceptance-20261204.json",
+      "sha256": "83626d25c7fb127ba1cbde844c3b36c0cd0d3dd249ecbb760b3f4f9a4f5f52c1",
+      "full_parity_qualified": false
     }
   ]
 }

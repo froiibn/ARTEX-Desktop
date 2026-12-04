@@ -184,6 +184,8 @@ pub struct NativeApp {
     smoke_about_settled: bool,
     smoke_started: Instant,
     smoke_sections: Vec<Section>,
+    // Retain actual render-time scope after orderly close releases the service.
+    smoke_scope: Option<String>,
     smoke_final_requested: bool,
     command_read: Option<NativeReadView>,
     smoke_capture: bool,
@@ -303,6 +305,7 @@ impl NativeApp {
             smoke_about_settled: false,
             smoke_started: Instant::now(),
             smoke_sections: Vec::new(),
+            smoke_scope: None,
             smoke_final_requested: false,
             command_read: None,
             smoke_capture: false,
@@ -2141,6 +2144,7 @@ impl NativeApp {
                 let section = Section::ALL[self.smoke_sections.len()];
                 self.section = section;
                 self.smoke_sections.push(section);
+                self.smoke_scope = self.handle.scope().map(|scope| scope.workspace_id);
                 ctx.request_repaint();
             } else {
                 self.section = self.smoke_target;
@@ -2257,6 +2261,8 @@ impl NativeApp {
             json!({"key":action.key,"method":action.method,"section":action.section.label(),"mutation":action.mutation})
         }).collect::<Vec<_>>();
         let mut value = json!({"pid":std::process::id(),"rendered_sections":self.smoke_sections.iter().map(|s|s.label()).collect::<Vec<_>>(),"source_management_actions":actions,"rust_ui":true,"single_application_process_design":true,"webview":false,"engine_sidecar":false,"screenshot_received":captured,"orderly_shutdown":self.allow_exit&&self.service.is_none(),"error":self.error.as_ref().map(|e|json!({"code":e.code,"message":e.message})),"scope":self.handle.scope().map(|s|s.workspace_id),"received_launch_requests":self.smoke_launch_requests});
+        value["rendered_scope"] = json!(self.smoke_scope);
+        value["graphics"] = crate::graphics::current(&self.profile).unwrap_or(Value::Null);
         value["smoke_hold_handshake"] = json!({"requested":self.smoke_hold_until.is_some(),"released":self.smoke_hold_released});
         value["about_dialog"] = json!({"open":self.about_open,"requested_in_smoke":self.smoke_about,"settled_before_capture":self.smoke_about_settled});
         value["drawer"] = json!({"open":self.drawer.open,"tab":match self.drawer.tab { DrawerTab::Activity=>"activity",DrawerTab::Management=>"management" },"logical_rect":self.drawer.last_rect.map(|rect|json!({"x":rect.left(),"y":rect.top(),"width":rect.width(),"height":rect.height()}))});

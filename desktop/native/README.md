@@ -39,7 +39,7 @@ Claude의 `stop_reason=refusal`은 모델 제공자의 요청 거절이다. 일�
 
 `--profile`은 앱 설정/단일 인스턴스 잠금 경로를 별도로 지정한다. 검증 전용 `--self-test --workspace NEW_ABSOLUTE_PATH`는 새 폴더에서 실제 서비스·LLM 시험 공급자·파일 도구를 검사한다. `--smoke --workspace ABSOLUTE_PATH --screenshot ABSOLUTE_PNG_PATH`는 네이티브 창의 각 메뉴를 그린 뒤 화면을 저장하고 정상 종료한다. 기존 폴더를 `--self-test`로 덮어쓰지 않는다.
 
-검증용 `--smoke-screen dashboard|tasks|sessions|chat|models|settings|approvals|files|archives`를 함께 지정하면 23개 화면 검사 후 해당 화면의 실제 저장 항목을 선택해 GPU 화면을 캡처한다. 기본은 대시보드다. `--smoke-narrow`는 `--smoke`와 함께 900×620 논리 크기의 최소 창을 검사할 때 사용한다. `--smoke-dock activity|management`는 같은 절차에서 하단 탭을 펼친다. 관리 탭의 캡처 대상은 `chat`이다. `--smoke-dialog delete-preview`는 대화·작업·보관 화면의 삭제 미리보기만 열고 실행하지 않는다. `--smoke-dialog trash`는 보관 화면의 대화 휴지통을 조회한다. 모든 화면 검증에는 격리된 시험 작업 공간과 별도 프로필을 사용한다.
+검증용 `--smoke-screen dashboard|targets|tasks|sessions|chat|models|settings|approvals|files|archives`를 함께 지정하면 현재 `Section::ALL` 화면 목록 검사 후 해당 화면의 실제 저장 항목을 선택해 GPU 화면을 캡처한다. 기본은 대시보드다. `--smoke-narrow`는 `--smoke`와 함께 900×620 논리 크기의 최소 창을 검사할 때 사용한다. `--smoke-dock activity|management`는 같은 절차에서 하단 탭을 펼친다. 관리 탭의 캡처 대상은 `chat`이다. `--smoke-dialog delete-preview`는 대화·작업·보관 화면의 삭제 미리보기만 열고 실행하지 않는다. `--smoke-dialog trash`는 보관 화면의 대화 휴지통을 조회한다. 모든 화면 검증에는 격리된 시험 작업 공간과 별도 프로필을 사용한다.
 
 ## 작업 화면
 
@@ -84,3 +84,7 @@ Windows에서 개발·검증 중이다. macOS와 Arch Linux는 플랫폼 코드�
 ## SQLite 작업공간
 
 현재 작업·대화·객체 관계·실행 기록과 공통 설정은 앱에 번들한 SQLite에 저장한다. DB 서버 설치는 필요하지 않다. 작업공간 DB는 `store/workspace.sqlite3`이며 대형 증거·도구 작업 파일은 파일로 유지한다. 정상적인 쓰기 열기에서 기존 v1 공간을 검증·이전하고 기존 파일과 설명 파일의 백업을 보존한다. 읽기 전용 열기는 원본을 이전하거나 수정하지 않는다. 이전 중에는 종료 완료를 기다리고, DB를 백업할 때는 앱을 정상 종료하거나 검증된 복구 내보내기를 사용한다. 실행 중 DB 파일 하나만 복사하지 않는다. 자세한 형식·복구·검증 범위는 [SQLite 저장 명세](../../docs/sqlite-storage.md)를 참고한다.
+
+## Windows 가상머신·그래픽 호환성
+
+0.2.0은 기본 DX12 GPU → WARP CPU 초기화를 사용한다. 강제 CPU 실행은 `ARTEX.exe --renderer software`, 기존 OpenGL 진단은 `--renderer opengl`이다. 기존 공개 preview.7에는 이 변경이 없다. [옵션·검증 범위](../../docs/windows-graphics-compatibility.md)를 참고한다.

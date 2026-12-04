@@ -1,4 +1,4 @@
-param([switch]$FullRegression, [string]$SharedRegressionReport, [string]$SoftwareOpenGlDirectory)
+param([switch]$FullRegression, [string]$SharedRegressionReport, [string]$SoftwareOpenGlDirectory, [ValidateSet("auto","software","hardware","opengl")][string]$Renderer="auto")
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 Set-Location -LiteralPath $repoRoot
@@ -103,6 +103,9 @@ $testedSha = (Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash.ToLo
 $softwareOpenGl = $null
 $softwareObserved = @{}
 if ($SoftwareOpenGlDirectory) {
+    # Explicit legacy fixture must exercise OpenGL, not silently switch to DX12.
+    if ($Renderer -notin @("auto","opengl")) { throw "SoftwareOpenGlDirectory conflicts with requested renderer" }
+    $Renderer="opengl"
     $fixtureRoot = (Resolve-Path -LiteralPath $SoftwareOpenGlDirectory).Path
     $expectedDlls = @{
         'opengl32.dll' = '75b295fc80df0eaa8f1264c28663f6932c8b72d36513eb092556608858b7f5e0'
@@ -139,7 +142,7 @@ Invoke-NativeCheck 'integrated-self-test' $executable @('--self-test','--workspa
 $profile = Join-Path $resultRoot 'profile'
 $capture = Join-Path $resultRoot 'native-window.png'
 $smokeRelease = Join-Path $resultRoot 'smoke-release.ready'
-$process = Start-NativeProcess $executable @('--workspace',$workspace,'--profile',$profile,'--smoke','--smoke-hold-until',$smokeRelease,'--screenshot',$capture) 'window'
+$process = Start-NativeProcess $executable @('--renderer',$Renderer,'--workspace',$workspace,'--profile',$profile,'--smoke','--smoke-hold-until',$smokeRelease,'--screenshot',$capture) 'window'
 try {
 $children = @()
 $modules = @()
@@ -215,6 +218,8 @@ if ($windowExit -ne 0) { throw "Native GUI failed: exit $windowExit" }
 # Labels are UTF-8 in the native JSON even under Windows PowerShell's ANSI default.
 $window = Get-Content -LiteralPath (Join-Path $profile 'native-window-smoke.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if (-not $window.orderly_shutdown -or -not $window.screenshot_received -or $window.error -or ($window.rendered_sections.Count -ne $expectedSections.Count -or (($window.rendered_sections -join [char]31) -cne ($expectedSections -join [char]31)))) { throw 'Native window proof incomplete' }
+& python (Join-Path $PSScriptRoot 'native_graphics.py') --smoke-report (Join-Path $profile 'native-window-smoke.json') --mode $Renderer
+if ($LASTEXITCODE -ne 0) { throw 'Actual renderer proof rejected' }
 if ($window.smoke_hold_handshake.requested -ne $true -or $window.smoke_hold_handshake.released -ne $true) { throw 'Native window did not retain confirmed smoke hold/release evidence' }
 if ($window.window_chrome.integrated_titlebar -ne $true -or $window.window_chrome.requested_native_decorations -ne $false -or $window.window_chrome.close_uses_application_lifecycle -ne $true) { throw 'Custom window frame configuration incomplete' }
 $received = @($window.received_launch_requests | Where-Object { $_.read_only -eq $true -and $_.workspace -and ([System.IO.Path]::GetFullPath($_.workspace) -replace '^\\\\\?\\','') -eq [System.IO.Path]::GetFullPath($workspace) })
@@ -239,6 +244,9 @@ if ($softwareOpenGl) {
 }
 if (@($children | Where-Object { $_.Name -match 'artex-engine|msedgewebview2' }).Count -gt 0 -or @($modules | Where-Object { $_ -match 'WebView2Loader|wry' }).Count -gt 0) { throw 'Native window launched a legacy sidecar/WebView' }
 if ((Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash.ToLowerInvariant() -ne $testedSha) { throw 'Executable changed during verification' }
+& (Join-Path $PSScriptRoot 'verify-graphics.ps1') -Binary $executable -OutputDirectory (Join-Path $resultRoot 'graphics-compatibility')
+$graphicsCompatibility = Get-Content -LiteralPath (Join-Path $resultRoot 'graphics-compatibility/graphics-verification.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not $graphicsCompatibility.passed -or $graphicsCompatibility.binary_sha256 -ne $testedSha) { throw 'Graphics compatibility matrix rejected' }
 $sourcePaths = [System.Collections.Generic.List[string]]::new()
 # Integration fixtures under native-core/tests execute the real Service/Host
 # boundary too. Bind their bytes to this report just like crate-local tests.
@@ -258,6 +266,8 @@ foreach ($directory in @('desktop/contracts','desktop/native/assets/fonts','desk
 [void]$sourcePaths.Add((Join-Path $repoRoot 'desktop/native/build.rs'))
 $sourceFiles = @($sourcePaths | Sort-Object -Unique | ForEach-Object { @{path=$_;sha256=(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()} })
 $report = @{passed=$true;completed_utc=[DateTime]::UtcNow.ToString('o');executable=$executable;executable_sha256=$testedSha;workspace=$workspace;capture=$capture;rendered_sections=$window.rendered_sections;source_management_actions=$window.source_management_actions;orderly_shutdown=$window.orderly_shutdown;window_exit_code=$windowExit;second_launch=$handoff;observed_child_processes=$children;observed_modules=$modules;source_files=$sourceFiles;steps=$steps.ToArray();full_regression=([bool]$FullRegression -or $null -ne $sharedParent);shared_regression_parent=$sharedParent;software_opengl=$softwareOpenGl;platform='Windows x86_64'}
+$report.graphics = $window.graphics
+$report.graphics_compatibility = $graphicsCompatibility
 $report.icon_verification = $iconVerification
 $report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $resultRoot 'verification-result.json') -Encoding UTF8
 Write-Output "Native verification PASS: $resultRoot"

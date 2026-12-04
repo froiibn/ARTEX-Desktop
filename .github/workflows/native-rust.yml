@@ -50,14 +50,11 @@ jobs:
       - name: Rust UI tests
         if: runner.os != 'Windows'
         run: cargo test --locked --manifest-path desktop/native/Cargo.toml
-      - name: Verified software OpenGL fixture (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: desktop/native/scripts/setup-ci-opengl.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'artex-ci-opengl')
       - name: Native window and process audit (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
-        run: desktop/native/scripts/verify.ps1 -FullRegression -SoftwareOpenGlDirectory (Join-Path $env:RUNNER_TEMP 'artex-ci-opengl')
+        # Includes actual DX12 auto and CPU WARP windows without a Mesa/DLL fixture.
+        run: desktop/native/scripts/verify.ps1 -FullRegression
       - name: Build native application
         run: |
           python -m unittest discover -s desktop/native/scripts -p test_build.py -v

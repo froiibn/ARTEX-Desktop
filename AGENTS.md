@@ -9,7 +9,7 @@
 | 영역 | 현재 구성과 확인 위치 |
 | --- | --- |
 | 언어·빌드 | Rust 2024 edition, Cargo. `desktop/Cargo.toml`, `desktop/native/Cargo.toml`, `desktop/native-core/Cargo.toml`과 각각의 잠금 파일을 확인한다. CI 도구 체인 기준은 `.github/workflows/native-rust.yml`을 확인한다. |
-| 네이티브 UI | `eframe/egui` + `glow`, `rfd`, `tray-icon`. 화면·폼·테마·창·트레이 코드는 `desktop/native/src`에 있다. 의존성의 정확한 버전·기능은 Cargo manifest와 lock을 따른다. |
+| 네이티브 UI | `eframe/egui` + Windows `wgpu`/DX12·WARP CPU 대체 경로, macOS/Linux `glow`, `rfd`, `tray-icon`. 화면·폼·테마·창·트레이 코드는 `desktop/native/src`에 있다. 의존성의 정확한 버전·기능은 Cargo manifest와 lock을 따른다. |
 | 앱 서비스 | `desktop/native-core`의 서비스와 `desktop/crates/rpc`의 실행 조정. 같은 앱 프로세스의 Rust 채널, 작업 공간 세대와 실행 epoch를 사용한다. 내부 RPC 계약의 존재는 UI용 HTTP 서버나 별도 엔진 프로세스를 뜻하지 않는다. |
 | 도메인·에이전트 | `desktop/crates/core`, `domain`, `agent`, `tools`, `rpc`. 사용자 명령·도구 입력에서 실제 실행·결과 저장까지 연결된 경로를 확인한다. |
 | 저장 | `desktop/crates/store`: SQLite v2(WAL, 트랜잭션, 관계·조회 인덱스), 객체 ID 참조, 불변 조회 세대, 단일 writer, 버전 CAS, 명령 영수증과 SHA-256 Blob. 기존 v1 저널·체크포인트는 검증·이전 입력으로 보존한다. |
@@ -88,6 +88,7 @@
 - 기능 변경 시 관련 설계/계약 설명·사용 안내·현황/기능 차이 문서를 필요한 범위에서 갱신한다. 과거 고정 검증 기록은 당시 결과로 보존하며 새 결과로 덮어쓰지 않는다. README·소개 문서를 바꾸면 한국어·영어·중국어 내용을 함께 맞춘다.
 - 수정 결과에는 대상 commit/변경 파일, 원본과의 차이 또는 명시적 변경 근거, 변경 이유·영향, 실제 검증 방법/결과, 남은 제약을 기록한다. 재현·시험 산출물은 위치와 필요한 해시로 추적 가능하게 두고, 개인 데이터가 있는 로그·프로필·캐시를 Git에 올리지 않는다.
 - 서브에이전트를 사용하는 작업은 소유 파일/범위·계약·검증 조건을 나눈다. 최종 담당자는 결과와 실제 diff·근거를 교차 검토하며 에이전트의 완료 주장만으로 통과시키지 않는다. 실패한 항목은 수정/재검증하거나 미완료로 보고한다.
+- 2026-12-04 사용자 지시: 이후 새 앱 버전은 `preview` 접미사 없이 `0.2.0`부터 사용한다. 앱 manifest·lock·패키지 버전, 태그 `v<version>`, ZIP 이름을 일치시키고 새 GitHub 배포는 일반 릴리스로 게시한다. 기존 preview 태그·릴리스·파일·고정 검증 기록은 보존한다. 버전 명칭 변경과 실제 검증 범위를 구분하며 미검증 항목을 통과로 바꾸지 않는다.
 - 커밋·푸시·태그·안정판 전환·배포 파일 업로드는 요청된 범위에서만 한다. 배포 시 소스 commit·실행 파일·대응 소스·고지·체크섬의 일치와 다운로드 무결성을 검증하며 기존 고정 릴리스를 덮어쓰지 않는다.
 
 관련 기준: [현재 설계](docs/desktop-native-architecture.md), [상세 계약·의미](docs/desktop-implementation-spec.md), [원본 차이](desktop/native/PARITY.md), [플랫폼 검증 범위](docs/desktop-platform-audit.md), [라이선스 방침](docs/license-policy.md). 이 문서들도 해당 코드와 실제 검증 근거를 함께 읽는다.

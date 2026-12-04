@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][string]$VerificationResult,
-    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$')][string]$Version = '0.2.0-preview.7',
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$')][string]$Version = '0.2.0',
     [string]$LicenseCache
 )
 $ErrorActionPreference = 'Stop'
@@ -126,12 +126,20 @@ if (-not $gui.HasExited) { throw "Packaged GUI exceeded deadline; PID $($gui.Id)
 Confirm-PackageProcess $gui 'Packaged GUI'
 $window = Get-Content -LiteralPath (Join-Path $profile 'native-window-smoke.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($window.error -or -not $window.orderly_shutdown -or -not $window.screenshot_received -or ($window.rendered_sections.Count -ne $expectedSections.Count -or (($window.rendered_sections -join [char]31) -cne ($expectedSections -join [char]31))) -or -not (Test-Path -LiteralPath $capture)) { throw 'Packaged native window proof incomplete' }
+& python (Join-Path $PSScriptRoot 'native_graphics.py') --smoke-report (Join-Path $profile 'native-window-smoke.json') --mode auto
+if ($LASTEXITCODE -ne 0) { throw 'Packaged renderer proof rejected' }
 if ($window.about_dialog.open -ne $true -or $window.about_dialog.requested_in_smoke -ne $true -or $window.about_dialog.settled_before_capture -ne $true) { throw 'Packaged legal notice window was not displayed after its animation settled' }
 if ($window.window_chrome.integrated_titlebar -ne $true -or $window.window_chrome.requested_native_decorations -ne $false -or $window.window_chrome.close_uses_application_lifecycle -ne $true) { throw 'Packaged custom window frame configuration incomplete' }
 $children = @($children | Sort-Object ProcessId -Unique)
 $modules = @($modules | Sort-Object -Unique)
 if (@($children | Where-Object { $_.Name -match 'artex-engine|msedgewebview2' }).Count -gt 0 -or @($modules | Where-Object { $_ -match 'WebView2Loader|wry' }).Count -gt 0) { throw 'Packaged app launched legacy GUI components' }
+& (Join-Path $PSScriptRoot 'verify-graphics.ps1') -Binary $binary -OutputDirectory (Join-Path $audit 'graphics-compatibility')
+$graphicsPath = Join-Path $audit 'graphics-compatibility/graphics-verification.json'
+$graphicsCompatibility = Get-Content -LiteralPath $graphicsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not $graphicsCompatibility.passed -or $graphicsCompatibility.binary_sha256 -ne (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Packaged CPU/GPU compatibility rejected' }
 $report = @{passed=$true;completed_utc=[DateTime]::UtcNow.ToString('o');version=$Version;source_commit=$sourceCommit;bundle=$package;artifact_root=$artifactRoot;executable=$binary;executable_sha256=(Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant();executable_bytes=(Get-Item -LiteralPath $binary).Length;verification_result=$verificationPath;verification_sha256=(Get-FileHash -LiteralPath $verificationPath -Algorithm SHA256).Hash.ToLowerInvariant();rust_version=$rustVersion;compiler_path_remapping=$true;legal_notice_window_verified=$true;license_collection=$licenseCollection;native_link_map_sha256=(Get-FileHash -LiteralPath $linkMap -Algorithm SHA256).Hash.ToLowerInvariant();platform='Windows x86_64';workspace=$workspace;capture=$capture;self_test_exit_code=$self.ExitCode;window_exit_code=$gui.ExitCode;orderly_shutdown=$window.orderly_shutdown;rendered_sections=$window.rendered_sections;observed_children=$children;observed_modules=$modules;physical_macos_arch_qualification=$false;source_management_actions=$window.source_management_actions}
+$report.graphics = $window.graphics
+$report.graphics_compatibility = @{passed=$true;report_path=$graphicsPath;report_sha256=(Get-FileHash -LiteralPath $graphicsPath -Algorithm SHA256).Hash.ToLowerInvariant()}
 $report.icon_verification = $iconVerification
 $report.icon_verification_sha256 = (Get-FileHash -LiteralPath $iconPath -Algorithm SHA256).Hash.ToLowerInvariant()
 $report | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $artifactRoot 'package-result.json') -Encoding UTF8

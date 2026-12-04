@@ -4,13 +4,17 @@
 
 Development and verification follow the [technology stack and working rules](AGENTS.md).
 
+Version naming: builds and releases omit the `preview` suffix starting with `v0.2.0`. The published `v0.2.0-preview.7` and older tags/assets remain unchanged. The download links below point to the currently published version.
+
+Windows graphics compatibility: v0.2.0 and later use DX12 GPUs with the built-in Windows WARP CPU fallback. Use `--renderer software` to select CPU rendering explicitly. The already published preview.7 does not include this change. See the [compatibility guide](docs/windows-graphics-compatibility.md) (Korean).
+
 LLM connections, the default model, general settings, agents, tools/MCP and Skills are shared across projects in the same app profile. Bypass and analysis/conversation history remain project-specific. See the [upgrade guide](docs/download-and-run.md) and [shared settings guide](docs/shared-application-settings.md) for legacy-setting import and project-format boundaries (Korean).
 
-The current release is **v0.2.0-preview.7**, with projects, analysis targets and the recent UI improvements. See the [changes and verification scope](docs/release-preview7.md). The earlier **339/339** result is the [fixed preview.6 acceptance record](docs/release-preview6.md), not a stability certification for the entire new structure.
+The current release is **v0.2.0**, with projects, analysis targets and the recent UI improvements. See the [changes and verification scope](docs/release-0.2.0.md). The earlier **339/339** result is the [fixed preview.6 acceptance record](docs/release-preview6.md), not a stability certification for the entire new structure.
 
 Open **Analysis targets → target → Reports** to view and export checks, findings, remediation priorities and unverified items. Conversations are managed separately within the project. See the [new structure](docs/project-target-design-20261204.md), available in Korean.
 
-GitHub: [froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop). The project is currently in **public Windows preview distribution**. The Windows `v0.2.0-preview.7` preview and its corresponding source are available through Releases without requiring login. Under the [handling policy](docs/license-policy.md), the original README's separate use restrictions are not adopted as additional license conditions for this derivative project. The repository was made public on 2026-10-15. The GitHub repository containing earlier development history and `preview.1` has been removed; the cleaned source and verified Windows previews are provided on GitHub. See [repository history](docs/repository-history.md). The original ARTEX author is **Autumn-27**. See [original author, source, and modifications](ARTEX_NOTICE.en.md).
+GitHub: [froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop). The project distributes **public Windows x64 builds**. The Windows `v0.2.0` build and its corresponding source are available through Releases without requiring login. Under the [handling policy](docs/license-policy.md), the original README's separate use restrictions are not adopted as additional license conditions for this derivative project. The repository was made public on 2026-10-15. The GitHub repository containing earlier development history and `preview.1` has been removed; the cleaned source and verified Windows builds are provided on GitHub. See [repository history](docs/repository-history.md). The original ARTEX author is **Autumn-27**. See [original author, source, and modifications](ARTEX_NOTICE.en.md).
 
 The current development target is a native desktop application running in a single Rust process. The native UI, object models and SQLite storage, and LLM and tool execution services run within the same application. Basic UI operation does not require Go, Node/npm, WebView, or a PostgreSQL server. Individual external tools such as Python and Nmap are required separately when their corresponding features are used.
 
@@ -20,7 +24,7 @@ The project aims to manage tasks, agents, 81 registered tools, assets, evidence,
 
 The goal is to help people without a security background assess vulnerabilities in services they develop or operate through penetration testing, understand the findings, and act on them through fixes and security improvements. By lowering the barriers to discovery, remediation, and retesting after fixes, the project aims to help everyday users manage their own services more securely.
 
-The project is published to support security assessment and stronger defenses for services the user owns or has explicit permission to test. A Windows preview is currently provided.
+The project is published to support security assessment and stronger defenses for services the user owns or has explicit permission to test. A Windows build is currently provided.
 
 ## Why rebuild as a desktop application
 
@@ -31,7 +35,7 @@ Users download and extract the executable package, launch the application, and c
 - **Simpler setup:** basic application operation requires no separate Docker, web server, or PostgreSQL installation or administration.
 - **Local work management:** conversations, tasks, asset relationships and execution records are stored in bundled SQLite, with large evidence kept as files and agent-shared information linked in the same workspace.
 - **Integrated execution control:** tool execution on the user's PC, approvals, progress, stopping execution, and results are available in the desktop interface.
-- **Unified development and distribution structure:** the UI and application services run in a single Rust process, with a shared codebase targeting Windows, macOS, and Arch Linux. Windows x64 is currently the platform with completed preview distribution and actual GUI verification.
+- **Unified development and distribution structure:** the UI and application services run in a single Rust process, with a shared codebase targeting Windows, macOS, and Arch Linux. Windows x64 is currently the platform with completed distribution and actual GUI verification.
 
 Workspace data is stored locally. LLM calls, remote MCP, and web requests communicate with the configured services or targets. See [project purpose](docs/project-purpose.en.md) for the background and architectural comparison.
 
@@ -55,9 +59,9 @@ The previous Tauri/React application and separate engine client have been remove
 
 ## Download a build
 
-Download `ARTEX-Desktop-v0.2.0-preview.7-windows-x64.zip` from the Assets section of the [Windows x64 preview v0.2.0-preview.7](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.0-preview.7). Extract the entire archive and run `ARTEX-Windows-x64/ARTEX.exe`. The basic application runs without source build tools. The same release also provides its corresponding source ZIP and `SHA256SUMS.txt`.
+Download `ARTEX-Desktop-v0.2.0-windows-x64.zip` from the Assets section of the [Windows x64 v0.2.0](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.0). Extract the entire archive and run `ARTEX-Windows-x64/ARTEX.exe`. The basic application runs without source build tools. The same release also provides its corresponding source ZIP and `SHA256SUMS.txt`.
 
-This is an unsigned Windows preview build without an installer or automatic updates. macOS and Linux executables are not yet provided. See the [first-run guide](docs/download-and-run.md) (Korean).
+This is an unsigned Windows build without an installer or automatic updates. macOS and Linux executables are not yet provided. See the [first-run guide](docs/download-and-run.md) (Korean).
 
 ## Quick start
 

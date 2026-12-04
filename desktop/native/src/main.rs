@@ -4,6 +4,7 @@ mod analysis_status;
 mod app_icon;
 mod forms;
 mod graph;
+mod graphics;
 mod model;
 mod project_ui;
 mod markdown;
@@ -48,6 +49,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut self_test = false;
     let mut screenshot = None;
     let mut profile = None;
+    let mut renderer = graphics::Mode::default();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -95,6 +97,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     _ => return Err("--smoke-screen requires dashboard, tasks, sessions, chat, models, settings, approvals, files or archives".into()),
                 };
             }
+            "--renderer" => renderer = graphics::Mode::parse(&args.next().ok_or("--renderer requires a mode")?)?,
             "--self-test" => self_test = true,
             "--screenshot" => {
                 screenshot = Some(PathBuf::from(
@@ -108,7 +111,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--help" => {
                 println!(
-                    "ARTEX Rust desktop\n--workspace ABSOLUTE_PATH [--create | --read-only]\n--profile ABSOLUTE_PATH\n--self-test --workspace NEW_ABSOLUTE_PATH\n--smoke [--smoke-project] --workspace ABSOLUTE_PATH --screenshot PNG_PATH [--smoke-screen dashboard|targets|tasks|sessions|chat|models|settings|approvals|files|archives] [--smoke-dock activity|management] [--smoke-dialog delete-preview|trash|about] [--smoke-narrow] [--smoke-hold-until NEW_ABSOLUTE_SENTINEL_PATH]"
+                    "ARTEX Rust desktop\n--renderer auto|hardware|software|opengl\n--workspace ABSOLUTE_PATH [--create | --read-only]\n--profile ABSOLUTE_PATH\n--self-test --workspace NEW_ABSOLUTE_PATH\n--smoke [--smoke-project] --workspace ABSOLUTE_PATH --screenshot PNG_PATH [--smoke-screen dashboard|targets|tasks|sessions|chat|models|settings|approvals|files|archives] [--smoke-dock activity|management] [--smoke-dialog delete-preview|trash|about] [--smoke-narrow] [--smoke-hold-until NEW_ABSOLUTE_SENTINEL_PATH]"
                 );
                 return Ok(());
             }
@@ -175,15 +178,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         } else if smoke&&!smoke_project {OpenMode::Existing} else {OpenMode::ProjectExisting},
         read_only,
     });
-    let options = eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         viewport: window_chrome::viewport(window_chrome::Platform::current(), smoke_narrow),
-        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
+    graphics::configure(&mut options, renderer, &profile)?;
     eframe::run_native(
         "ARTEX",
         options,
         Box::new(move |cc| {
+            graphics::started(cc, &profile);
             let mut app = app::NativeApp::new(cc, profile, workspace, smoke, screenshot, instance)?;
             app.smoke_target = smoke_target;
             app.smoke_dock = smoke_dock;

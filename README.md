@@ -4,13 +4,17 @@
 
 개발·검증 작업에는 [기술 스택과 작업 규칙](AGENTS.md)을 적용한다.
 
+버전 표기 정책: v0.2.0부터 `preview` 접미사를 제거하고 일반 버전 번호를 사용한다. 이미 공개한 `v0.2.0-preview.7` 및 과거 태그·파일은 보존한다. 아래 다운로드 링크는 현재 공개된 버전을 가리킨다.
+
+Windows 그래픽 호환성: v0.2.0부터 DX12 GPU와 Windows 내장 WARP CPU 렌더링을 지원한다. GPU를 사용할 수 없을 때 CPU로 전환하며 `--renderer software`로 직접 선택할 수도 있다. 기존 공개 preview.7에는 이 변경이 포함되지 않는다. [호환성 안내](docs/windows-graphics-compatibility.md)를 참고한다.
+
 LLM 연결·기본 모델·일반 설정·에이전트·도구/MCP·스킬 구성은 같은 앱 프로필의 프로젝트 전체에서 공유한다. Bypass와 분석·대화 기록은 프로젝트별로 유지한다. 구형 작업공간의 공통 설정 이전과 새 프로젝트 형식의 호환 경계는 [업데이트 안내](docs/download-and-run.md)와 [공통 설정 안내](docs/shared-application-settings.md)를 참고한다.
 
-현재 배포는 **v0.2.0-preview.7**이다. 프로젝트·분석 대상 구조와 최근 UI 개선을 포함한다. [변경 내역과 검증 범위](docs/release-preview7.md)를 참고한다. 이전 **339/339** 수락 결과는 [preview.6의 고정 검증 기록](docs/release-preview6.md)이며 새 구조 전체의 안정판 인증을 뜻하지 않는다.
+현재 배포는 **v0.2.0**이다. 프로젝트·분석 대상 구조와 최근 UI 개선을 포함한다. [변경 내역과 검증 범위](docs/release-0.2.0.md)를 참고한다. 이전 **339/339** 수락 결과는 [preview.6의 고정 검증 기록](docs/release-preview6.md)이며 새 구조 전체의 안정판 인증을 뜻하지 않는다.
 
 사이트 분석 결과는 **분석 대상 → 대상 선택 → 보고서**에서 검사 내역·발견 문제·개선 우선순위·미검증 항목을 확인하고 내보낸다. 대화는 프로젝트 안에서 별도로 관리한다. [새 구조 안내](docs/project-target-design-20261204.md)를 참고한다.
 
-GitHub: [froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop). 현재는 **공개 Windows 시험 배포 단계**다. Windows `v0.2.0-preview.7` 시험 빌드와 대응 소스를 Releases에서 제공하며 로그인 없이 다운로드할 수 있다. 원본 README의 별도 사용 제한은 [처리 방침](docs/license-policy.md)에 따라 파생 프로젝트의 추가 라이선스 조건으로 채택하지 않는다. 2026-10-15에 저장소를 공개로 전환했다. 이전 개발 이력과 `preview.1`의 GitHub 저장소는 제거했으며, 정리한 소스와 검증한 Windows 시험 배포를 GitHub에서 제공한다. [저장소 이력 안내](docs/repository-history.md)를 참고한다. 원본 ARTEX의 저자는 **Autumn-27**이다. [원작자·출처와 수정 사항](ARTEX_NOTICE.md)을 참고한다.
+GitHub: [froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop). 현재 **Windows x64 빌드를 공개 배포**한다. Windows `v0.2.0` 빌드와 대응 소스를 Releases에서 제공하며 로그인 없이 다운로드할 수 있다. 원본 README의 별도 사용 제한은 [처리 방침](docs/license-policy.md)에 따라 파생 프로젝트의 추가 라이선스 조건으로 채택하지 않는다. 2026-10-15에 저장소를 공개로 전환했다. 이전 개발 이력과 `preview.1`의 GitHub 저장소는 제거했으며, 정리한 소스와 검증한 Windows 시험 배포를 GitHub에서 제공한다. [저장소 이력 안내](docs/repository-history.md)를 참고한다. 원본 ARTEX의 저자는 **Autumn-27**이다. [원작자·출처와 수정 사항](ARTEX_NOTICE.md)을 참고한다.
 
 현재 개발 대상은 단일 Rust 프로세스의 네이티브 데스크톱 앱이다. Rust 네이티브 UI와 객체 모델·SQLite 저장, LLM·도구 실행 서비스가 같은 앱 안에서 동작한다. 기본 UI 실행에 Go, Node/npm, WebView, PostgreSQL 서버는 필요하지 않다. Python/Nmap 등 개별 외부 도구는 해당 기능을 사용할 때 별도로 필요하다.
 
@@ -20,7 +24,7 @@ GitHub: [froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop). 현�
 
 보안 비전공자도 자신이 개발·운영하는 서비스에 모의침투를 수행해 취약점을 쉽게 분석하고, 발견한 문제를 이해하여 수정과 보안 강화로 이어갈 수 있도록 돕는 것이 목적이다. 취약점 발견부터 대응과 수정 후 재점검까지의 진입 장벽을 낮춰, 일반 사용자도 자신의 서비스를 더 안전하게 관리할 수 있도록 한다.
 
-이 프로젝트는 사용자가 소유하거나 명시적으로 테스트 권한을 받은 서비스의 보안 점검과 방어 능력 향상을 위해 공개한다. 현재 Windows 시험 버전을 제공한다.
+이 프로젝트는 사용자가 소유하거나 명시적으로 테스트 권한을 받은 서비스의 보안 점검과 방어 능력 향상을 위해 공개한다. 현재 Windows 버전을 제공한다.
 
 ## 데스크톱으로 재구축한 이유
 
@@ -31,7 +35,7 @@ Docker 설치, 컨테이너 설정, 웹 서버와 PostgreSQL 구성 등은 비�
 - **시작 절차 단순화:** 기본 앱 실행에 Docker·웹 서버·PostgreSQL의 별도 설치와 운영이 필요하지 않다.
 - **로컬 작업 관리:** 대화·작업·자산 관계와 실행 기록을 앱에 포함된 SQLite에 저장하고, 대형 증거는 파일로 보관하며, 에이전트가 공유하던 정보를 같은 작업 공간에서 연결한다.
 - **실행 제어 통합:** 사용자 PC의 도구 실행, 승인, 진행 상태, 중지와 결과 확인을 데스크톱 화면에 모은다.
-- **개발·배포 구조 통합:** UI와 앱 서비스를 Rust 단일 프로세스로 구성하고, Windows·macOS·Arch Linux를 목표로 같은 코드를 유지한다. 현재 시험 배포와 실제 GUI 검증을 완료한 대상은 Windows x64다.
+- **개발·배포 구조 통합:** UI와 앱 서비스를 Rust 단일 프로세스로 구성하고, Windows·macOS·Arch Linux를 목표로 같은 코드를 유지한다. 현재 배포와 실제 GUI 검증을 완료한 대상은 Windows x64다.
 
 작업 데이터는 로컬에 저장하며, LLM·원격 MCP·웹 요청을 사용할 때에는 해당 서비스·대상과 통신한다. 자세한 배경과 구성 비교는 [프로젝트 목적](docs/project-purpose.md)을 참고한다.
 
@@ -55,9 +59,9 @@ LLM은 모델마다 지시를 해석하고 도구를 호출하는 방식이 달�
 
 ## 빌드 파일 다운로드
 
-[Windows x64 시험 버전 v0.2.0-preview.7](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.0-preview.7)의 Assets에서 `ARTEX-Desktop-v0.2.0-preview.7-windows-x64.zip`을 다운로드한다. 압축을 모두 풀고 `ARTEX-Windows-x64/ARTEX.exe`를 실행한다. 소스 빌드 도구 없이 기본 앱을 실행할 수 있다. 같은 릴리스에 해당 소스 ZIP과 SHA256SUMS.txt도 제공한다.
+[Windows x64 버전 v0.2.0](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.0)의 Assets에서 `ARTEX-Desktop-v0.2.0-windows-x64.zip`을 다운로드한다. 압축을 모두 풀고 `ARTEX-Windows-x64/ARTEX.exe`를 실행한다. 소스 빌드 도구 없이 기본 앱을 실행할 수 있다. 같은 릴리스에 해당 소스 ZIP과 SHA256SUMS.txt도 제공한다.
 
-이 버전은 서명되지 않은 Windows 시험 빌드이며 설치 프로그램·자동 업데이트는 포함하지 않는다. macOS·Linux 실행 파일은 아직 제공하지 않는다. [첫 실행 안내](docs/download-and-run.md)를 참고한다.
+이 버전은 서명되지 않은 Windows 빌드이며 설치 프로그램·자동 업데이트는 포함하지 않는다. macOS·Linux 실행 파일은 아직 제공하지 않는다. [첫 실행 안내](docs/download-and-run.md)를 참고한다.
 
 ## 간단 사용법
 

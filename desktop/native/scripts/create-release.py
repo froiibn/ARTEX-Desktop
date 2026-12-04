@@ -23,6 +23,7 @@ from urllib.parse import quote, unquote, urlsplit
 import zipfile
 
 from native_sections import source_sections
+from native_graphics import validate as validate_graphics, validate_matrix
 
 
 TARGET = "x86_64-pc-windows-gnu"
@@ -236,6 +237,13 @@ def verify_package(repo: Path, result_path: Path):
         require(type(report.get(field)) is int and report[field] == 0, "Package self-test/GUI did not exit successfully")
     require(report.get("orderly_shutdown") is True, "Orderly application shutdown is unverified")
     require(report.get("legal_notice_window_verified") is True, "Actual packaged legal-notice window evidence is required")
+    validate_graphics(report.get("graphics"), "auto")
+    graphics = report.get("graphics_compatibility", {})
+    require(graphics.get("passed") is True, "Packaged CPU/auto graphics verification is required")
+    graphics_path = Path(graphics.get("report_path", ""))
+    require(graphics_path.is_file() and file_sha(graphics_path) == graphics.get("report_sha256"),
+            "Graphics verification bytes changed")
+    validate_matrix(read_json(graphics_path), report["executable_sha256"], repo)
     sections = report.get("rendered_sections")
     # Exact names/order catch a skipped or substituted screen as inventory grows.
     require(sections == source_sections(repo),
@@ -444,6 +452,7 @@ def make_payload(repo: Path, commit: str, version: str, report: dict, bundle: Pa
                         "packaged_gui_exit_code": 0, "orderly_shutdown": True, "rendered_section_count": len(report["rendered_sections"]),
                         "source_archive_exact_git_blobs": source_proof["blob_count"], "native_children": 0,
                         "packaged_legal_notice_window_verified": True,
+                         "packaged_cpu_and_auto_graphics_verified": True,
                         "packaged_executable_and_live_window_icons_verified": True,
                         "distribution_input_notices_verified": True},
              "limits": {"code_signed": False, "installer": False, "automatic_updates": False,
@@ -469,11 +478,11 @@ def make_payload(repo: Path, commit: str, version: str, report: dict, bundle: Pa
     source_url = f"https://github.com/{slug}/tree/{commit}"
     intro = f"""# ARTEX Desktop v{version} — Windows x64
 
-이 폴더의 `ARTEX.exe`를 실행합니다. ZIP 전체를 압축 해제한 뒤 작업 공간을 만들고, LLM 키·모델을 저장해 기본 모델로 설정합니다. 외부 도구와 API 키는 포함되지 않습니다. 서명되지 않은 Windows GNU 시험 빌드이며 macOS·Arch Linux 검증 및 법적 사용권의 지속적 보증을 뜻하지 않습니다.
+이 폴더의 `ARTEX.exe`를 실행합니다. ZIP 전체를 압축 해제한 뒤 작업 공간을 만들고, LLM 키·모델을 저장해 기본 모델로 설정합니다. 외부 도구와 API 키는 포함되지 않습니다. 서명되지 않은 Windows GNU 빌드이며 macOS·Arch Linux 검증 및 법적 사용권의 지속적 보증을 뜻하지 않습니다.
 
-Run `ARTEX.exe` after extracting the entire ZIP. Create a workspace, save the LLM key and model, and select the default model. External tools and API keys are not bundled. This unsigned Windows GNU preview does not qualify macOS/Arch Linux or certify ongoing legal compliance.
+Run `ARTEX.exe` after extracting the entire ZIP. Create a workspace, save the LLM key and model, and select the default model. External tools and API keys are not bundled. This unsigned Windows GNU build does not qualify macOS/Arch Linux or certify ongoing legal compliance.
 
-解压整个 ZIP 后运行 `ARTEX.exe`。创建工作空间，保存 LLM 密钥和模型并设置默认模型。程序包不含外部工具或 API 密钥。此未签名 Windows GNU 预览版不代表 macOS/Arch Linux 已通过验证，也不保证持续的法律合规。
+解压整个 ZIP 后运行 `ARTEX.exe`。创建工作空间，保存 LLM 密钥和模型并设置默认模型。程序包不含外部工具或 API 密钥。此未签名 Windows GNU 构建不代表 macOS/Arch Linux 已通过验证，也不保证持续的法律合规。
 
 소스 / Source / 源码: [{commit}]({source_url}) — `ARTEX-Desktop-v{version}-source.zip`.
 

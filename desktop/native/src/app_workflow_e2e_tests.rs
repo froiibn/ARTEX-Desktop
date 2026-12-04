@@ -100,6 +100,7 @@ impl Fixture {
             smoke_about_settled: false,
             smoke_started: Instant::now(),
             smoke_sections: Vec::new(),
+            smoke_scope: None,
             smoke_final_requested: false,
             command_read: None,
             smoke_capture: false,
