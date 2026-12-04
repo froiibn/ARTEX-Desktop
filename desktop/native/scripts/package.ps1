@@ -8,7 +8,9 @@ $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 Set-Location -LiteralPath $repoRoot
 
 # The renderer inventory belongs to the committed model, not a stale script count.
-$expectedSections = @(& python (Join-Path $PSScriptRoot 'native_sections.py') --repo $repoRoot | ConvertFrom-Json)
+# PS 5.1 preserves a JSON array as one pipeline item; assigning its value keeps
+# the same flat string inventory as PowerShell 7 instead of nesting it via @().
+[string[]]$expectedSections = (& python (Join-Path $PSScriptRoot 'native_sections.py') --repo $repoRoot | ConvertFrom-Json)
 if ($LASTEXITCODE -ne 0 -or $expectedSections.Count -eq 0) { throw 'Native screen inventory unavailable' }
 
 $verificationPath = (Resolve-Path -LiteralPath $VerificationResult).Path

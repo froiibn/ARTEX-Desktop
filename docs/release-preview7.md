@@ -10,7 +10,7 @@
 - **분석 대상:** 프로젝트 아래 도메인·IP와 대화를 별도로 관리한다. 발견 사항·증거·분석 이력·발행 보고서는 대상별로 연결한다. 대화에서 선택한 대상의 범위를 실행 수락 시 고정하며, 다른 대상의 실행으로 바꾸는 요청을 거부한다.
 - **화면과 실행 설정:** LLM 설정의 저장·연결 확인을 단순화하고, 대화 폭·스크롤을 개선하며 Markdown 보고서를 렌더링한다. 에이전트 실행 시간 `0`은 무제한, 양수 제한은 그대로 적용한다. 공통 LLM·키·에이전트·도구·스킬 설정과 프로젝트별 Bypass를 유지한다.
 - **도구 회귀 수정:** 대상별 자산 범위, 자식 분석 예약, 명시한 작업의 조회, 대상별 발견 상세·증거, 대상 없는 일반 대화의 실행 경계를 보완했다. 앱 기본 웹 조회·검색의 User-Agent는 `spectre`다. 외부 프로그램·MCP·LLM 공급자 요청과 사용자가 명시한 별도 헤더까지 일괄 변경하지 않는다.
-- **배포 검증:** 화면 목록을 소스의 `Section::ALL`에서 읽어 실제 네이티브 창과 대조한다. 이전 23개 고정 수치 대신 현재 24개 화면의 이름과 순서를 검사하며, 기존 서비스·아이콘·고지·개인정보 검증은 유지한다.
+- **배포 검증:** 화면 목록을 소스의 `Section::ALL`에서 읽어 실제 네이티브 창과 대조한다. 이전 23개 고정 수치 대신 현재 24개 화면의 이름과 순서를 검사하며, 기존 서비스·아이콘·고지·개인정보 검증은 유지한다. Windows PowerShell 5.1과 PowerShell 7에서 UTF-8 화면 이름·순서 비교를 각각 확인했다.
 
 **호환성:** 새 업무 프로젝트는 형식 v3 / 대상 모델 v1이다. 기존 테스트 자료 초기화를 허용한 설계 변경이며, 구형 v1/v2 업무 자료를 v3로 자동 이전하지 않는다. 원래 자료와 공통 앱 설정을 삭제하지 않는다. 업데이트 전에 기존 작업공간 전체와 공통 설정을 백업하고 [실행·업데이트 안내](download-and-run.md)를 확인한다.
 
@@ -26,7 +26,7 @@ This Windows preview includes the recent project/analysis-target structure and U
 - Domains and IPs are analysis targets beneath a project; conversations form a separate layer. Findings, evidence, history and published reports belong to targets. Admission pins target scope and rejects cross-target task overrides.
 - LLM setup combines saving and connection checks. Chats use a wider column and edge scrollbar; reports render Markdown. An agent time limit of `0` is unlimited, while positive limits remain enforced. LLMs, keys, agents, tools and Skills stay shared; Bypass stays project-specific.
 - Tool fixes cover target-scoped assets, child-analysis scheduling, explicitly requested task reads, target-local finding detail/evidence and no-target conversation boundaries. The default app web-fetch/search User-Agent is `spectre`; external programs, MCP, LLM requests and explicit header overrides retain their own behavior.
-- Release verification derives the screen inventory from `Section::ALL` and compares exact names/order against the native window. This replaces the stale fixed count of 23 with the current 24-screen source inventory while preserving existing service, icon, notice and privacy gates.
+- Release verification derives the screen inventory from `Section::ALL` and compares exact names/order against the native window. This replaces the stale fixed count of 23 with the current 24-screen source inventory while preserving existing service, icon, notice and privacy gates. UTF-8 label/order comparison is verified separately in Windows PowerShell 5.1 and PowerShell 7.
 
 **Compatibility:** new projects use format v3 / target model v1. This is the agreed redesign allowing old test data to be reset; v1/v2 business data is not automatically migrated to v3. Original data and shared app settings are not deleted. Back up complete old workspaces and common settings before updating; see [upgrade guidance](download-and-run.md).
 
@@ -42,7 +42,7 @@ Extract the complete ZIP and run `ARTEX-Windows-x64/ARTEX.exe`. No code signing,
 - 域名和 IP 是项目下的分析目标，对话为独立层级。发现项、证据、历史及发布报告按目标关联。执行受理时固定目标范围，拒绝跨目标覆盖任务。
 - LLM 设置合并保存与连接检查，扩大对话宽度并将滚动条置于边缘，报告以 Markdown 渲染。智能体时间限制 `0` 表示无限制，正数仍限制执行。LLM、密钥、智能体、工具和技能保持共享，Bypass 按项目保存。
 - 工具修复涵盖目标资产范围、子分析调度、明确指定任务的查询、目标自身发现详情与证据，以及无目标对话的执行边界。应用默认网页获取/搜索 User-Agent 为 `spectre`；不统一覆盖外部程序、MCP、LLM 请求或明确指定的请求头。
-- 发布验证从源码 `Section::ALL` 获取画面清单，严格比较原生窗口的名称和顺序，以当前 24 个画面替换旧固定数值 23，并保留服务、图标、声明及隐私验证。
+- 发布验证从源码 `Section::ALL` 获取画面清单，严格比较原生窗口的名称和顺序，以当前 24 个画面替换旧固定数值 23，并保留服务、图标、声明及隐私验证。已分别在 Windows PowerShell 5.1 和 PowerShell 7 验证 UTF-8 名称及顺序比较。
 
 **兼容性：** 新项目使用格式 v3 / 目标模型 v1。这是已同意可重置旧测试资料的重设计，不自动把 v1/v2 业务资料迁移至 v3，也不删除原资料或通用应用设置。更新前备份完整旧工作区及通用设置，参阅[更新说明](download-and-run.md)。
 
