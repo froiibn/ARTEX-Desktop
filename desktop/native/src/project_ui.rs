@@ -3,6 +3,7 @@
 use crate::{
     model::{Section, display_name, text},
     panes::Effect,
+    theme::{self, BadgeTone, Icon},
 };
 use artex_core::{
     Expected, Record, Snapshot,
@@ -10,10 +11,16 @@ use artex_core::{
 };
 use eframe::egui;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+#[path="project_overview.rs"]
+mod overview;
+#[path="project_report.rs"]
+mod report;
 
 #[derive(Default)]
 pub(crate) struct ProjectUi {
+    overview_query: String,
+    overview_checks: BTreeSet<String>,
     address: String,
     name: String,
     tab: usize,
@@ -76,66 +83,6 @@ impl ProjectUi {
         self.name = name.into();
     }
 
-    pub fn overview(&mut self, ui: &mut egui::Ui, s: &Snapshot, effects: &mut Vec<Effect>) {
-        ui.heading("프로젝트");
-        ui.label(
-            "분석 대상과 대화를 각각 관리합니다. 발견 사항과 보고서는 분석 대상별로 누적됩니다.",
-        );
-        ui.horizontal_wrapped(|ui| {
-            ui.strong(format!("분석 대상 {}", s.records("analysis_targets").len()));
-            ui.separator();
-            ui.strong(format!(
-                "대화 {}",
-                s.records("conversations")
-                    .into_iter()
-                    .filter(|r| r.data["trashed_at"].is_null())
-                    .count()
-            ));
-            ui.separator();
-            ui.strong(format!(
-                "대상별 발견 {}",
-                s.records("finding_targets").len()
-            ));
-            ui.separator();
-            ui.strong(format!(
-                "발행 보고서 {}",
-                s.records("target_reports")
-                    .into_iter()
-                    .filter(|r| r.data["state"] == "published")
-                    .count()
-            ));
-        });
-        ui.add_space(16.);
-        if crate::theme::primary_button(ui, "분석 대상 관리").clicked() {
-            effects.push(Effect::Select {
-                section: Section::Targets,
-                id: String::new(),
-            });
-        }
-        for t in s.records("analysis_targets") {
-            ui.push_id(&t.header.id, |ui| {
-                egui::Frame::group(ui.style())
-                    .inner_margin(12.)
-                    .show(ui, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.strong(display_name(t));
-                            ui.label(format!(
-                                "{} · {}",
-                                text(&t.data, "kind"),
-                                text(&t.data, "canonical_address")
-                            ));
-                            if crate::theme::secondary_button(ui, "대상 열기").clicked() {
-                                effects.push(Effect::Select {
-                                    section: Section::Targets,
-                                    id: t.header.id.clone(),
-                                });
-                            }
-                        });
-                        self.status(ui, s, &t.header.id);
-                    });
-            });
-        }
-    }
     fn status(&self, ui: &mut egui::Ui, s: &Snapshot, target: &str) {
         let runs = s
             .records("agent_runs")
@@ -188,10 +135,56 @@ impl ProjectUi {
         target: Option<&Record>,
         effects: &mut Vec<Effect>,
     ) {
+        let Some(t) = target else {
+            ui.add_space(12.0);
+            ui.label(egui::RichText::new("분석 대상 추가").size(28.0).strong());
+            ui.weak("도메인·IP·URL을 등록하고 대상별 검사와 보고서를 관리하세요.");
+            ui.add_space(24.0);
+            self.add_target_form(ui, effects);
+            return;
+        };
+        let id = &t.header.id;
+        let p = theme::palette(ui.visuals().dark_mode);
         ui.horizontal_wrapped(|ui| {
+            theme::icon(ui, Icon::Target, 30.0);
+            ui.label(egui::RichText::new(text(&t.data, "canonical_address")).size(28.0).strong());
+            theme::badge(ui, text(&t.data,"kind"), BadgeTone::Neutral);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.menu_button("대상 설정", |ui| {
+                    ui.set_min_width(330.0);
+                    ui.menu_button("새 대상 추가", |ui| self.add_target_form(ui,effects));
+                    ui.separator();
+                    ui.strong("대상 설정");
+                    self.target_controls(ui,s,t,effects);
+                    self.scope_editor(ui,t,effects);
+                });
+                ui.add_enabled_ui(!self.read_only && enabled(t) && !self.pending, |ui| {
+                    if theme::primary_button(ui,"새 분석 대화").on_hover_text("이 대상을 선택한 대화를 만듭니다. 요청을 전송하면 분석을 시작합니다.").clicked() {
+                        effects.push(Effect::Project(Mutation::CreateConversation {
+                            title:format!("{} 분석",display_name(t)),agent_key:"pentest".into(),profile_id:None,target_ids:vec![id.clone()],
+                        }));
+                    }
+                });
+            });
+        });
+        ui.label(egui::RichText::new(display_name(t)).color(p.muted));
+        ui.add_space(18.0);
+        ui.horizontal_wrapped(|ui| {
+            // Persisted tab indices stay stable; only their presentation order
+            // changes to put checks and the published report next to findings.
+            for (i,name) in [(0,"개요"),(1,"발견 사항"),(4,"검사 내역"),(2,"종합 보고서"),(3,"자산")] {
+                if theme::tab(ui,name,self.tab==i).clicked() { self.tab=i; }
+            }
+        });
+        ui.separator();
+        ui.add_space(16.0);
+        self.target_tab(ui,s,t,effects);
+    }
+    fn add_target_form(&mut self,ui:&mut egui::Ui,effects:&mut Vec<Effect>) {
+        ui.vertical(|ui| {
             ui.label("도메인·IP·URL");
-            ui.add(egui::TextEdit::singleline(&mut self.address).hint_text("분석할 대상 주소"));
-            ui.add(egui::TextEdit::singleline(&mut self.name).hint_text("표시 이름 (선택)"));
+            theme::outlined_input(ui,&mut self.address,"분석할 대상 주소");
+            theme::outlined_input(ui,&mut self.name,"표시 이름 (선택)");
             if ui
                 .add_enabled(
                     !self.read_only && !self.pending && !self.address.trim().is_empty(),
@@ -205,22 +198,10 @@ impl ProjectUi {
                 }));
             }
         });
-        let Some(t) = target else {
-            ui.add_space(16.);
-            ui.label(
-                "분석 대상을 추가하거나 목록에서 선택하세요. 도메인과 IP는 서로 별개의 대상입니다.",
-            );
-            return;
-        };
+    }
+    fn target_controls(&mut self,ui:&mut egui::Ui,s:&Snapshot,t:&Record,effects:&mut Vec<Effect>) {
         let id = &t.header.id;
-        ui.separator();
-        ui.heading(display_name(t));
-        ui.label(format!(
-            "{} · {} · 범위 v{}",
-            text(&t.data, "kind"),
-            text(&t.data, "canonical_address"),
-            text(&t.data, "scope_revision")
-        ));
+        ui.small(format!("허용 범위 v{}",text(&t.data,"scope_revision")));
         self.status(ui, s, id);
         ui.horizontal_wrapped(|ui| {
             let mut include = t.data["inclusion"] == "included";
@@ -282,18 +263,14 @@ impl ProjectUi {
                 }));
             }
         });
-        self.scope_editor(ui, t, effects);
-        ui.horizontal_wrapped(|ui| {
-            for (i, name) in ["분석 이력", "발견 사항", "보고서", "자산", "관측 자료"]
-                .iter()
-                .enumerate()
-            {
-                ui.selectable_value(&mut self.tab, i, *name);
-            }
-        });
-        ui.separator();
+    }
+    pub(crate) fn open_report_tab(&mut self) { self.tab=2; }
+    fn target_tab(&mut self,ui:&mut egui::Ui,s:&Snapshot,t:&Record,effects:&mut Vec<Effect>) {
+        let id=&t.header.id;
         match self.tab {
             0 => {
+                self.status(ui,s,id);
+                ui.add_space(16.0);
                 for c in s
                     .records("analysis_task_contexts")
                     .into_iter()
@@ -586,28 +563,30 @@ impl ProjectUi {
     }
     fn reports(&mut self, ui: &mut egui::Ui, s: &Snapshot, t: &Record, effects: &mut Vec<Effect>) {
         let id = &t.header.id;
-        let filter = self.report_filters.entry(id.clone()).or_default();
-        ui.collapsing("보고서 대상 기록 선택",|ui|{ui.small("전체 기록이 기본값입니다. 선택한 분석 요청 또는 기간으로 보고서를 좁힐 수 있습니다.");let batches=s.records("analysis_task_contexts").into_iter().filter(|c|c.data["target_id"]==*id).filter_map(|c|c.data["batch_id"].as_str()).collect::<std::collections::BTreeSet<_>>();for batch in batches{let mut selected=filter.batch_ids.iter().any(|id|id==batch);let name=s.get("analysis_batches",batch).map(|b|format!("{} · {}",text(&b.data,"requested_at"),text(&b.data,"state"))).unwrap_or_else(||batch.into());if ui.add_enabled(!self.read_only,egui::Checkbox::new(&mut selected,name)).changed(){if selected{filter.batch_ids.push(batch.into());}else{filter.batch_ids.retain(|id|id!=batch);}}}let mut since=filter.since.clone().unwrap_or_default();let mut until=filter.until.clone().unwrap_or_default();crate::theme::field_row(ui,"시작 시각 (선택)",|ui|{ui.add(egui::TextEdit::singleline(&mut since).hint_text("ISO 8601 · 시차 포함"));});crate::theme::field_row(ui,"종료 시각 (선택)",|ui|{ui.add(egui::TextEdit::singleline(&mut until).hint_text("ISO 8601 · 시차 포함"));});filter.since=(!since.trim().is_empty()).then_some(since);filter.until=(!until.trim().is_empty()).then_some(until);if ui.button("전체 기록으로 되돌리기").clicked(){*filter=ReportFilter::default();}});
-        let filter = filter.clone();
-        if ui
-            .add_enabled(
-                !self.read_only && !self.pending && t.data["lifecycle"] == "active",
-                egui::Button::new("현재 저장 결과로 보고서 발행"),
-            )
-            .clicked()
-        {
-            effects.push(Effect::Project(Mutation::GenerateReport {
-                target_id: id.clone(),
-                filter,
-            }));
-        }
-        ui.small("발행 시점의 검사·발견·실패·미검증 항목을 고정합니다. LLM이나 추가 검사를 실행하지 않습니다.");
         let mut reports = s
             .records("target_reports")
             .into_iter()
             .filter(|r| r.data["target_id"] == *id)
             .collect::<Vec<_>>();
         reports.sort_by_key(|r| std::cmp::Reverse(r.header.commit_seq.parse::<u64>().unwrap_or(0)));
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("종합 분석 보고서").size(26.0).strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if let Some(r)=self.selected_reports.get(id).and_then(|rid|s.get("target_reports",rid)).or_else(||reports.first().copied()).filter(|r|r.data["state"]=="published") {
+                if crate::theme::secondary_button(ui, "Markdown 내보내기").clicked() {
+                    effects.push(Effect::ExportBody {
+                        name: format!(
+                            "target-report-{}.md",
+                            r.data["revision"].as_str().unwrap_or("")
+                        ),
+                        body: r.data["markdown"].clone(),
+                    });
+                }
+                }
+                ui.menu_button("보고서 관리",|ui| {
+                    ui.set_min_width(360.0); ui.set_max_width(460.0);
+                    self.report_controls(ui,s,t,effects);
+                    ui.separator(); ui.strong("발행 이력");
         for r in &reports {
             let label = format!(
                 "{} · 개정 {} · 기준 {} · {}",
@@ -624,13 +603,17 @@ impl ProjectUi {
                     .insert(id.clone(), r.header.id.clone());
             }
         }
+                });
+            });
+        });
+        ui.weak("대상별 검사와 발견 사항, 개선 우선순위, 미검증 범위");
+        ui.add_space(12.0);
         let selected = self
             .selected_reports
             .get(id)
             .and_then(|rid| s.get("target_reports", rid))
             .or_else(|| reports.first().copied());
         if let Some(r) = selected {
-            ui.separator();
             if r.data["state"] == "published" {
                 let latest = s
                     .records("target_observations")
@@ -647,51 +630,14 @@ impl ProjectUi {
                 if latest > text(&r.data, "source_read_seq").parse::<u64>().unwrap_or(0) {
                     ui.label("캡처 이후 새 결과가 있습니다. 최신 결과는 새 개정으로 발행하세요.");
                 }
-                if crate::theme::secondary_button(ui, "Markdown 내보내기").clicked() {
-                    effects.push(Effect::ExportBody {
-                        name: format!(
-                            "target-report-{}.md",
-                            r.data["revision"].as_str().unwrap_or("")
-                        ),
-                        body: r.data["markdown"].clone(),
-                    });
-                }
-                let section = self.report_sections.entry(r.header.id.clone()).or_default();
-                egui::ComboBox::from_id_salt("target-report-section")
-                    .selected_text(
-                        section
-                            .map(|i| {
-                                [
-                                    "개요·검사 목표",
-                                    "검사·관측 내역",
-                                    "발견·개선 우선순위",
-                                    "미검증 범위",
-                                ][i]
-                            })
-                            .unwrap_or("전체 보고서"),
-                    )
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(section, None, "전체 보고서");
-                        for (i, name) in [
-                            "개요·검사 목표",
-                            "검사·관측 내역",
-                            "발견·개선 우선순위",
-                            "미검증 범위",
-                        ]
-                        .into_iter()
-                        .enumerate()
-                        {
-                            ui.selectable_value(section, Some(i), name);
-                        }
-                    });
-                let section = *section;
-                let content = section
-                    .and_then(|i| r.data["sections"].get(i))
-                    .unwrap_or(&r.data["markdown"]);
-                let key = section
-                    .map(|i| format!("{}:section-{i}", r.header.id))
-                    .unwrap_or_else(|| r.header.id.clone());
-                self.body(ui, &key, content, effects);
+                // Publication is not proof of full analysis completion. Keep
+                // that distinction visible above the immutable report body.
+                ui.horizontal_wrapped(|ui| {
+                    theme::badge(ui, "발행됨", BadgeTone::Success);
+                    ui.weak("검사 범위와 미검증 항목을 함께 확인하세요.");
+                });
+                ui.add_space(16.0);
+                self.published_report(ui,r,effects);
             } else {
                 ui.label(format!("보고서 상태: {}", text(&r.data, "state")));
                 if let Some(error) = r.data["error"].as_str() {
@@ -711,6 +657,121 @@ impl ProjectUi {
                 }
                 ui.small("생성 중 보고서는 발행본으로 표시하지 않습니다.");
             }
+        } else {
+            ui.add_space(24.0);
+            ui.weak("아직 발행된 보고서가 없습니다. 보고서 관리에서 저장된 검사 결과를 발행하세요.");
+        }
+    }
+    fn report_controls(&mut self,ui:&mut egui::Ui,s:&Snapshot,t:&Record,effects:&mut Vec<Effect>) {
+        let id=&t.header.id;
+        let filter = self.report_filters.entry(id.clone()).or_default();
+        ui.collapsing("보고서 대상 기록 선택",|ui|{ui.small("전체 기록이 기본값입니다. 선택한 분석 요청 또는 기간으로 보고서를 좁힐 수 있습니다.");let batches=s.records("analysis_task_contexts").into_iter().filter(|c|c.data["target_id"]==*id).filter_map(|c|c.data["batch_id"].as_str()).collect::<std::collections::BTreeSet<_>>();for batch in batches{let mut selected=filter.batch_ids.iter().any(|id|id==batch);let name=s.get("analysis_batches",batch).map(|b|format!("{} · {}",text(&b.data,"requested_at"),text(&b.data,"state"))).unwrap_or_else(||batch.into());if ui.add_enabled(!self.read_only,egui::Checkbox::new(&mut selected,name)).changed(){if selected{filter.batch_ids.push(batch.into());}else{filter.batch_ids.retain(|id|id!=batch);}}}let mut since=filter.since.clone().unwrap_or_default();let mut until=filter.until.clone().unwrap_or_default();crate::theme::field_row(ui,"시작 시각 (선택)",|ui|{ui.add(egui::TextEdit::singleline(&mut since).hint_text("ISO 8601 · 시차 포함"));});crate::theme::field_row(ui,"종료 시각 (선택)",|ui|{ui.add(egui::TextEdit::singleline(&mut until).hint_text("ISO 8601 · 시차 포함"));});filter.since=(!since.trim().is_empty()).then_some(since);filter.until=(!until.trim().is_empty()).then_some(until);if ui.button("전체 기록으로 되돌리기").clicked(){*filter=ReportFilter::default();}});
+        let filter = filter.clone();
+        if ui.add_enabled_ui(
+                !self.read_only && !self.pending && t.data["lifecycle"] == "active",
+                |ui| theme::primary_button(ui, "현재 저장 결과로 보고서 발행"),
+            ).inner.clicked()
+        {
+            effects.push(Effect::Project(Mutation::GenerateReport {
+                target_id: id.clone(),
+                filter,
+            }));
+        }
+        ui.small("발행 시점의 검사·발견·실패·미검증 항목을 고정합니다. LLM이나 추가 검사를 실행하지 않습니다.");
+    }
+    fn published_report(&mut self, ui: &mut egui::Ui, report: &Record, effects: &mut Vec<Effect>) {
+        let mut section = self.report_sections.get(&report.header.id).copied().flatten();
+        let render = |this: &mut Self, ui: &mut egui::Ui, section: Option<usize>, effects: &mut Vec<Effect>| {
+            if section.is_none() && this.report_summary(ui,report,effects) {
+                // The reader puts actions and checks first. The exact original
+                // Markdown (including capture provenance) remains available in
+                // section navigation and byte-for-byte export.
+                for i in [3] {
+                    if let Some(content)=report.data["sections"].get(i) {
+                        this.body(ui,&format!("{}:section-{i}",report.header.id),content,effects);
+                        ui.add_space(14.0);
+                    }
+                }
+                return;
+            }
+            let content = section.and_then(|i| report.data["sections"].get(i)).unwrap_or(&report.data["markdown"]);
+            let key = section.map(|i| format!("{}:section-{i}", report.header.id)).unwrap_or_else(|| report.header.id.clone());
+            this.body(ui, &key, content, effects);
+        };
+        if ui.available_width() >= 820.0 {
+            let body_width = ui.available_width() - 200.0 - 2.0 * ui.spacing().item_spacing.x;
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(egui::vec2(body_width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    render(self, ui, section, effects);
+                });
+                ui.separator();
+                ui.allocate_ui_with_layout(egui::vec2(190.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    Self::report_navigation(ui, &mut section, false);
+                });
+            });
+        } else {
+            Self::report_navigation(ui, &mut section, true);
+            render(self, ui, section, effects);
+        }
+        self.report_sections.insert(report.header.id.clone(), section);
+    }
+    fn report_summary(&mut self,ui:&mut egui::Ui,report:&Record,effects:&mut Vec<Effect>)->bool {
+        // Never use live project totals for an immutable historical report.
+        // Large Blob manifests retain the existing verified body reader rather
+        // than inventing a summary when the captured source is not inline.
+        let Some(manifest)=report.data["manifest"]["text"].as_str().and_then(|v|serde_json::from_str::<Value>(v).ok()) else{return false;};
+        let source=&manifest["source"];
+        let Some(observations)=source["observations"].as_array() else{return false;};
+        let checks=observations.iter().filter(|o|o["data"]["kind"]=="check").collect::<Vec<_>>();
+        let completed=checks.iter().filter(|o|o["data"]["outcome"]=="completed").count();
+        let gaps=checks.len()-completed;
+        let findings=source["findings"].as_array().map(Vec::len).unwrap_or(0);
+        ui.columns(4,|columns| {
+            for (ui,(label,value,tone)) in columns.iter_mut().zip([
+                ("저장 검사",checks.len(),BadgeTone::Neutral),
+                ("실행 완료",completed,BadgeTone::Success),
+                ("미완료 검사",gaps,BadgeTone::Warning),
+                ("발견 사항",findings,BadgeTone::Warning),
+            ]) {
+                ui.weak(label);
+                let p=theme::palette(ui.visuals().dark_mode);
+                let color=match tone {BadgeTone::Success=>p.success,BadgeTone::Warning=>p.warning,_=>p.text};
+                ui.label(egui::RichText::new(value.to_string()).size(24.0).strong().color(color));
+            }
+        });
+        ui.add_space(10.0);
+        ui.small("완료 수는 저장된 검사에 한정됩니다. 검사 계획 밖의 범위는 포함하지 않습니다.");
+        if let Some(plan)=source["plan"].as_array().filter(|v|!v.is_empty()) {
+            ui.collapsing("저장된 검사 목표",|ui|for goal in plan {
+                let payload=&goal["data"]["payload"];
+                ui.label(payload["summary"].as_str().or_else(||payload["text"].as_str()).unwrap_or("저장된 목표"));
+            });
+        }
+        else {
+            ui.colored_label(theme::palette(ui.visuals().dark_mode).warning,"저장된 검사 계획이 없습니다. 전체 완료율을 산출하지 않습니다.");
+        }
+        ui.add_space(18.0);
+        self.report_evidence_tables(ui,report,source,effects);
+        true
+    }
+    fn report_navigation(ui: &mut egui::Ui, section: &mut Option<usize>, compact: bool) {
+        const SECTIONS: [&str; 4] = ["개요·검사 목표", "검사·관측 내역", "발견·개선 우선순위", "미검증 범위"];
+        // These are the existing persisted section indices, not headings
+        // guessed from Markdown; Blob paging and exact exports stay unchanged.
+        let choices = |ui: &mut egui::Ui, section: &mut Option<usize>| {
+            ui.selectable_value(section, None, "전체 보고서");
+            for (i, name) in SECTIONS.into_iter().enumerate() {
+                ui.selectable_value(section, Some(i), name);
+            }
+        };
+        if compact {
+            egui::ComboBox::from_id_salt("target-report-section")
+                .selected_text(section.and_then(|i| SECTIONS.get(i).copied()).unwrap_or("전체 보고서"))
+                .show_ui(ui, |ui| choices(ui, section));
+        } else {
+            ui.strong("보고서 목차");
+            ui.separator();
+            choices(ui, section);
         }
     }
     pub fn chat_targets(
@@ -728,6 +789,12 @@ impl ProjectUi {
                 .filter_map(|id| id.as_str().map(str::to_owned))
                 .collect()
         });
+        let label=if ids.is_empty() {"일반 대화 · 대상 선택".to_owned()} else {
+            let names=ids.iter().filter_map(|id|s.get("analysis_targets",id)).map(|t|text(&t.data,"canonical_address")).collect::<Vec<_>>().join(", ");
+            format!("대상 · {names}")
+        };
+        ui.menu_button(label, |ui| {
+            ui.set_min_width(300.0); ui.set_max_width(440.0);
         ui.horizontal_wrapped(|ui| {
             ui.strong(if ids.is_empty() {
                 "일반 대화"
@@ -821,7 +888,7 @@ impl ProjectUi {
                 }
             }
         }
-        ui.separator();
+        });
     }
     pub fn chat_action(&self, method: &str, p: &Value, s: &Snapshot) -> Option<Mutation> {
         if method == "ui.stopConversation" {

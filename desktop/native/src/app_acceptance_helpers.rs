@@ -10,8 +10,11 @@ impl Fixture {
         self.until(|app|app.pending.is_empty());
         let view=self.app.handle.view().unwrap();
         self.app.source_operations.seed_action_for_app_test(&view,section,selected,method,params);
-        if section==Section::Chat {
-            if !self.app.drawer.open || self.app.drawer.tab!=DrawerTab::Management {self.click_visible("추가 관리");}
+        if section==Section::Chat || self.app.reference_shell() {
+            if !self.app.drawer.open || self.app.drawer.tab!=DrawerTab::Management {
+                if self.app.reference_shell(){self.click_visible("⋯");}
+                self.click_visible("추가 관리");
+            }
         } else {
             self.app.drawer.open=false;
             let out=self.frame(vec![]);

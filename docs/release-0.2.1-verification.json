@@ -1,0 +1,71 @@
+{
+  "format_version": 1,
+  "version": "0.2.1",
+  "date_kst": "2026-12-05",
+  "source_base_commit": "171bf5a2a699875962ac6d75e13de0acf0b14f54",
+  "passed": true,
+  "native_verification_id": "4eead93ade194c59ac65602c91ffa9a6",
+  "native_verification_sha256": "3f66dc1f904c58c7153c447f5872680c5be6e7b1fbb06640cbce73d9d02f89ca",
+  "verified_source_input_count": 286,
+  "source_input_manifest_sha256": "6a5196d2447995c82ff56ab8df2141ebb3d4c5ccfe50d6a1e4ccf40d28c8be66",
+  "suites": {
+    "native-core": {
+      "passed": 45,
+      "failed": 0,
+      "ignored": 0
+    },
+    "native-host": {
+      "passed": 82,
+      "failed": 0,
+      "ignored": 0
+    },
+    "native-ui": {
+      "passed": 304,
+      "failed": 0,
+      "ignored": 2
+    },
+    "shared-regression": {
+      "passed": 504,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "parallel_test_threads": 4,
+  "separate_explicit_environment_tests": {
+    "passed": 2,
+    "failed": 0,
+    "cases": [
+      "loopback notification test/retry/read-only reopen",
+      "real DX12 GPU device rejection falls back to OS WARP"
+    ],
+    "log_sha256": "49def3a2fb2afed8f68d0076910f92aa06f0b782b79b6efd0e24f850234d9155"
+  },
+  "release_script_tests": {
+    "passed": 16,
+    "log_sha256": "873c626f18faa4ee66e74e043892a38a46d86b0cb0f6e148b3e166a5fb0c11e9"
+  },
+  "actual_window": {
+    "orderly_shutdown": true,
+    "exit_code": 0,
+    "rendered_section_count": 24,
+    "second_launch_handoff_verified": true,
+    "executable_and_window_icons_verified": true,
+    "auto_and_software_home_and_project_verified": true
+  },
+  "initial_attempt": {
+    "passed": false,
+    "ui_passed": 302,
+    "ui_failed": 2,
+    "resolution": [
+      "Navigate through the integrated titlebar menu before selecting project commands; all isolation/reopen assertions retained.",
+      "Reduce concurrent test load; preserve provider serving deadline and all tool-result/model/storage/display/reopen assertions."
+    ]
+  },
+  "distribution_proof": "The packaged BUILD-INFO.json and release SHA256SUMS.txt bind the final clean source commit and optimized executable. This record covers pre-package source checks; package.ps1 and create-release.py additionally require their own passing evidence.",
+  "limits": [
+    "Windows x64 GNU isolated fixtures and this host GPU/WARP only",
+    "No physical macOS/Arch or every user VM qualification",
+    "No live production target, real API-key or arbitrary external-tool qualification",
+    "Suite totals describe executions; some shared host cases also run in the native-host suite."
+  ]
+}

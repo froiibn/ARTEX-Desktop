@@ -45,6 +45,17 @@ foreach ($mode in $Modes) {
                         if ($modules.Count -eq 0) { throw 'No live module evidence' }
                         if ($mode -ne 'opengl' -and 'd3d12.dll' -notin $modules) { throw 'Actual D3D12 library was not loaded' }
                         if ($mode -eq 'software' -and 'd3d10warp.dll' -notin $modules) { throw 'Actual OS WARP library was not loaded' }
+                        # DXGI can defer screenshot completion for an occluded
+                        # WARP window. Request the fixture's normal Visible/Focus
+                        # handoff before capture, instead of extending deadlines
+                        # or changing the product's background-rendering policy.
+                        $focusArguments=(@('--profile',$profilePath) | ForEach-Object {Quote-Native $_}) -join ' '
+                        $focusChild=Start-Process -FilePath $binaryPath -ArgumentList $focusArguments -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $caseRoot 'focus.stdout.log') -RedirectStandardError (Join-Path $caseRoot 'focus.stderr.log')
+                        $null=$focusChild.Handle
+                        $focusRemaining=[Math]::Max(0,($deadline-[DateTime]::UtcNow).TotalMilliseconds)
+                        if (-not $focusChild.WaitForExit([int]$focusRemaining)) { throw "Fixture focus handoff exceeded deadline; PID $($focusChild.Id) retained" }
+                        $focusChild.WaitForExit()
+                        if ($null -eq $focusChild.ExitCode -or $focusChild.ExitCode -ne 0) { throw 'Fixture focus handoff failed' }
                         $observed=$true
                         [IO.File]::WriteAllText($release,'release')
                         break
@@ -63,6 +74,7 @@ foreach ($mode in $Modes) {
         $smokePath=Join-Path $profilePath 'native-window-smoke.json'
         $smoke=Get-Content -LiteralPath $smokePath -Raw -Encoding UTF8 | ConvertFrom-Json
         if (-not $smoke.orderly_shutdown -or -not $smoke.screenshot_received -or $smoke.error -or -not (Test-Path -LiteralPath $capture)) { throw 'Actual rendering/normal shutdown unverified' }
+        if ($smoke.received_launch_requests.Count -lt 1) { throw 'Native window did not consume its fixture focus handoff' }
         & python (Join-Path $PSScriptRoot 'native_graphics.py') --smoke-report $smokePath --mode $mode
         if ($LASTEXITCODE -ne 0) { throw 'Renderer evidence rejected' }
         if ($scene -eq 'project') {

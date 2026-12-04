@@ -173,6 +173,7 @@ pub struct NativeApp {
     pub screenshot: Option<PathBuf>,
     pub smoke: bool,
     pub smoke_target: Section,
+    pub smoke_report: bool,
     pub smoke_dock: Option<DrawerTab>,
     pub smoke_dialog: bool,
     pub smoke_trash: bool,
@@ -294,6 +295,7 @@ impl NativeApp {
             screenshot,
             smoke,
             smoke_target: Section::Overview,
+            smoke_report:false,
             smoke_dock: None,
             smoke_dialog: false,
             smoke_trash: false,
@@ -1835,6 +1837,7 @@ impl NativeApp {
         let snapshot = &view.generation.snapshot;
         self.forms.set_read_only(view.workspace.read_only);
         self.panes.set_read_only(view.workspace.read_only);
+        self.panes.reference_chrome = self.reference_shell();
         self.project.read_only=view.workspace.read_only;
         self.panes.engine_epoch.clone_from(&view.workspace.scope.engine_epoch);
         self.command_read = Some(view.clone());
@@ -1861,16 +1864,19 @@ impl NativeApp {
                     // Chat owns its reading-column padding; leave the viewport
                     // flush with the pane edge for the transcript scrollbar.
                     .inner_margin(if self.section == Section::Chat {
-                        egui::Margin::symmetric(0, 20)
+                        egui::Margin::symmetric(0, if self.reference_shell(){0}else{20})
                     } else {
-                        egui::Margin::same(20)
+                        egui::Margin::same(if self.reference_shell(){crate::theme::REFERENCE_PADDING}else{20})
                     }),
             )
             .show(ctx, |ui| {
+                if self.reference_shell() { crate::theme::reference_content(ui); }
                 // Conversation already has its own title and the workspace
                 // toolbar always shows read-only mode. Keep this area for
                 // messages and the composer, including in the minimum window.
                 if !matches!(self.section, Section::Chat | Section::Overview) {
+                    let modern_target=self.reference_shell()&&self.section==Section::Targets;
+                    if modern_target {ui.spacing_mut().interact_size.y=18.0;}
                     ui.horizontal(|ui| {
                         if self.section != Section::Chat {
                             ui.strong(self.section.label());
@@ -1898,7 +1904,8 @@ impl NativeApp {
                             );
                         }
                     });
-                    ui.add_space(16.0);
+                    ui.add_space(if modern_target {6.0}else{16.0});
+                    if modern_target {ui.spacing_mut().interact_size.y=34.0;}
                 }
                 if self.section == Section::Graph {
                     let selection = self.selected.entry(Section::Graph).or_default();
@@ -1948,13 +1955,13 @@ impl NativeApp {
                     } else {
                         match self.section {
                             Section::Targets => self.project.targets(ui,snapshot,item,&mut effects),
-                            Section::Overview => {if view.workspace.project_model_version==artex_core::project::MODEL_VERSION {self.project.overview(ui,snapshot,&mut effects);}else{self.panes.overview(ui,snapshot,&mut effects);}},
+                            Section::Overview => {if view.workspace.project_model_version==artex_core::project::MODEL_VERSION {let title=self.workspace_title(&view);self.project.overview(ui,snapshot,&title,&view.workspace.scope.engine_epoch,&mut effects);}else{self.panes.overview(ui,snapshot,&mut effects);}},
                             Section::Tasks => self.panes.tasks(ui, snapshot, item, &mut effects),
                             Section::Chat => {
                                 let task = selected
                                     .as_deref()
                                     .filter(|id| snapshot.get("tasks", id).is_some());
-                                if view.workspace.project_model_version==artex_core::project::MODEL_VERSION {self.project.chat_targets(ui,snapshot,item,&mut effects);}
+                                if view.workspace.project_model_version==artex_core::project::MODEL_VERSION {self.reference_chat_header(ui,snapshot,item,&mut effects);}
                                 self.panes.chat(ui, snapshot, item, task, &mut effects);
                             }
                             Section::Assets => self.panes.assets(ui, snapshot, item, &mut effects),
@@ -1981,7 +1988,7 @@ impl NativeApp {
                             _ => self.panes.generic(ui, self.section, item),
                         }
                     }
-                    if self.section != Section::Chat && self.section!=Section::Models && !(view.workspace.project_model_version==artex_core::project::MODEL_VERSION&&matches!(self.section,Section::Targets|Section::Findings)) {
+                    if !self.reference_shell() && self.section != Section::Chat && self.section!=Section::Models && !(view.workspace.project_model_version==artex_core::project::MODEL_VERSION&&matches!(self.section,Section::Targets|Section::Findings)) {
                         ui.separator();
                         source_submissions.extend(self.source_operations.show(
                             ui,
@@ -2148,6 +2155,7 @@ impl NativeApp {
                 ctx.request_repaint();
             } else {
                 self.section = self.smoke_target;
+                if self.smoke_report { self.project.open_report_tab(); }
                 self.about_open = self.smoke_about;
                 if self.smoke_about {
                     let opened = self.smoke_about_started.get_or_insert_with(Instant::now);
@@ -2170,6 +2178,23 @@ impl NativeApp {
                     {
                         self.selected
                             .insert(self.section, Some(record.header.id.clone()));
+                    }
+                    // QA capture selects actual saved content, not a synthetic
+                    // report/message injected into a production fallback.
+                    if self.smoke_report {
+                        if let Some(id)=view.generation.records("target_reports").into_iter()
+                            .filter(|r|r.data["state"]=="published")
+                            .max_by_key(|r|r.header.commit_seq.parse::<u64>().unwrap_or(0))
+                            .and_then(|r|r.data["target_id"].as_str()) {
+                            self.selected.insert(Section::Targets,Some(id.to_owned()));
+                        }
+                    } else if self.smoke_target==Section::Chat {
+                        if let Some(id)=view.generation.records("agent_runs").into_iter()
+                            .filter(|r|r.data["conversation_id"].is_string())
+                            .max_by_key(|r|r.header.commit_seq.parse::<u64>().unwrap_or(0))
+                            .and_then(|r|r.data["conversation_id"].as_str()) {
+                            self.selected.insert(Section::Chat,Some(id.to_owned()));
+                        }
                     }
                     if self.smoke_trash {
                         self.panes.open_smoke_trash();

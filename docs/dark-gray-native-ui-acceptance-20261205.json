@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "date_local": "2026-12-05",
+  "classification": "explicit UI change accepted",
+  "base_commit": "171bf5a2a699875962ac6d75e13de0acf0b14f54",
+  "source_worktree_dirty": true,
+  "scope": "Rust native presentation; existing backend/schema/dependencies retained",
+  "original_parity_recertified": false,
+  "full_native_ui_checkpoint": {
+    "passed": true,
+    "exit_code": 0,
+    "passed_tests": 304,
+    "failed_tests": 0,
+    "ignored_tests": 2,
+    "seconds": 2843.33,
+    "log_sha256": "d7d0299aa2e062a6064f6d1805b720036b760fa8046a69aeb17845a79707c3fc",
+    "ignored": [
+      "test app::app_workflow_e2e_tests::acceptance_config::config_accept_notification_real_webhook_test_and_failed_outbox_retry_reopen ... ignored, Requires explicit ARTEX_NOTIFY_ALLOW_LOCAL=1 in this isolated Cargo child",
+      "test graphics::tests::real_dx12_device_failure_falls_back_to_warp ... ignored, Requires explicit Windows GPU plus OS WARP compatibility fixture"
+    ],
+    "new_ui_flow_in_full_suite": true,
+    "scope": "Windows native UI suite; real egui inputs and isolated native services, not direct OS mouse automation",
+    "source_checkpoint_sha256": "d53cfca752acf375cd858ded33b1486ee2d6e5dc7f44e0f483340c49e0dd8369",
+    "source_checkpoint_scope": "Frozen pre-final-layout Rust sources; later documentation edits excluded from runtime claim"
+  },
+  "final_layout_followup": {
+    "reason": "Actual window review found full-width primary ribbons and content-width execution panel; compact action rows and full panel width revalidated",
+    "route_tests": 1,
+    "theme_tests": 6,
+    "failed": 0,
+    "does_not_claim_full_suite_rerun_after_layout_only_followup": true
+  },
+  "script_tests": {
+    "passed": 16,
+    "failed": 0
+  },
+  "final_binary": {
+    "path": "desktop/dist/ARTEX-Windows/ARTEX.exe",
+    "version": "0.2.0",
+    "sha256": "b0ce66f213cac87d9a9bda520ccf04fe1b8f7b0681fcacfaa4288d877aad52a8",
+    "kind": "local-development-build",
+    "distribution_ready": false
+  },
+  "native_rendering": {
+    "passed": true,
+    "cases": [
+      {
+        "mode": "auto",
+        "scene": "home",
+        "orderly_shutdown": true,
+        "capture_sha256": "462bd5134dd330a15b77f87a14d6ed4fa43bb8fd981a0a171e9908b12469a255"
+      },
+      {
+        "mode": "auto",
+        "scene": "project",
+        "orderly_shutdown": true,
+        "capture_sha256": "1e4fbceb241c7ad74eb6e7eca8899aeb35ed5242f674027769424d2403b87628"
+      },
+      {
+        "mode": "software",
+        "scene": "home",
+        "orderly_shutdown": true,
+        "capture_sha256": "44d8c60319509ca83e370c235449a30108081cad15a740f1a2448ab0a9d6740a"
+      },
+      {
+        "mode": "software",
+        "scene": "project",
+        "orderly_shutdown": true,
+        "capture_sha256": "ef21aa3fc41e5c9701793495f611803857cb008fc80f4d36745844c015946641"
+      }
+    ],
+    "evidence_sha256": "3b444c9e41af888b9eba1cc0093279c8148c04533bf1505e5e8b373d97d1612a",
+    "focus_protocol": "Normal profile launch handoff consumed by actual window before capture; same 110-second case budget"
+  },
+  "actual_window_captures": [
+    {
+      "scene": "project",
+      "sha256": "a4d284da07fe69ffbfff139ba5823bf5b3b46bc89fc4eef0a9cb8cea4424d72f",
+      "rendered_sections": 24
+    },
+    {
+      "scene": "project-narrow",
+      "sha256": "49538a8bc32b3143099b29b43d269088b2796aa534109aca5b6110d80eb691bc",
+      "rendered_sections": 24
+    },
+    {
+      "scene": "chat",
+      "sha256": "3e1f342a686b82196fcfa108493254e6b943b06ea9bb91b3f96693888b4adf1d",
+      "rendered_sections": 24
+    },
+    {
+      "scene": "chat-narrow",
+      "sha256": "8013baf270c5bd2dc3768d437b77f0b6c60f8fbab2c7dd5f49b454b1287f0c53",
+      "rendered_sections": 24
+    }
+  ],
+  "color_proof_sha256": "0af0a5fdc2b639ab27e880128f529f45d19ce99abd9be81a83496e658234187a",
+  "integrated_self_test": {
+    "exit_code": 0,
+    "binary_sha256": "b0ce66f213cac87d9a9bda520ccf04fe1b8f7b0681fcacfaa4288d877aad52a8",
+    "passed": true
+  },
+  "first_graphics_attempt": {
+    "result": "failed deadline",
+    "binary_sha256": "6da99269a852cc799ab332d2a306abcea9714866b56787234dc3d7c3b6dc13d8",
+    "scenario": "software/home capture while other fixture windows ran",
+    "preserved": true,
+    "recovery": "Normal profile handoff activated owned fixture, actual screenshot received and normal shutdown; no force kill",
+    "causal_tooling_change": "verify-graphics.ps1 now requests own normal focus handoff and requires actual receipt; no deadline increase or product background policy change"
+  },
+  "limitations": [
+    "Computer Use list_windows timed out after retry/reset; no direct OS mouse automation",
+    "Report navigation/export/reopen validated by actual egui input plus native service/SQLite; no separate OS-window report-tab capture",
+    "No new live-provider/user-key/real-site penetration test",
+    "No physical macOS/Arch/user-VM qualification"
+  ],
+  "evidence_root": "../.organization/dark-gray-ui-20261205",
+  "modified_source_files": [
+    {
+      "path": "desktop/native/STATUS.md",
+      "sha256": "ed3d3d46c1ed755a7b649ef36e8a7f1aebde0eeef3f6529e59bac960e6f7fbc3"
+    },
+    {
+      "path": "desktop/native/scripts/verify-graphics.ps1",
+      "sha256": "f9de9b400625ae327e757c1ad1daa584dd08ddf5e4bf1cacbd1fef55f0c85c29"
+    },
+    {
+      "path": "desktop/native/src/app.rs",
+      "sha256": "a47d513ff176a0e56597163ab2cf1a436678c14c904ae33a5f470e53c9a850e3"
+    },
+    {
+      "path": "desktop/native/src/app_dark_gray_ui_tests.rs",
+      "sha256": "0f20e5ca695502ecb817c1823e99f02ee782707b24e70cf29002b77dbce6bd70"
+    },
+    {
+      "path": "desktop/native/src/app_workflow_e2e_tests.rs",
+      "sha256": "4be17dc1389314dd4a189d6f9f2b2c0da4f49aa5ace6bf9bd454385d625878d7"
+    },
+    {
+      "path": "desktop/native/src/panes.rs",
+      "sha256": "446271c445ecc766588bcc0672b213db7b51d9a5780beb0990964546574784b7"
+    },
+    {
+      "path": "desktop/native/src/project_ui.rs",
+      "sha256": "17015481023cc28dbfbb615c25ac928c28179ec50bf727ae71a8b3e0571a4d3c"
+    },
+    {
+      "path": "desktop/native/src/theme.rs",
+      "sha256": "ed965dee0f7a61b864b928856d953789413fac80e05db619d611663c67b9a5eb"
+    },
+    {
+      "path": "desktop/native/src/workspace_landing.rs",
+      "sha256": "5ab7b6239550594eb6430705470231810c1c6202867589afaf05dd9973167c17"
+    },
+    {
+      "path": "docs/dark-gray-native-ui-acceptance-20261205.md",
+      "sha256": "db95cbb9ec47cfc85eabb8030ded86a7b4d26d948edb63a260794bce72946a7f"
+    },
+    {
+      "path": "docs/dark-gray-native-ui.md",
+      "sha256": "04b3f10380e0ea4d188c220ba43fc171a8e4ad46d41c84b4f3a24f924d2164d3"
+    },
+    {
+      "path": "docs/e2e-feature-verification.md",
+      "sha256": "e9e5a47775867d651bf9516ed8be4c145f246251bed880d245489dd070cf79b6"
+    }
+  ],
+  "final_targeted_test_binary_sha256": "3c13faba06257b4f3003f8a2d65a613fc0ded9e8b99d8daa32ba37e44f1bb446",
+  "tooling_powershell_parsers": [
+    "PowerShell 7",
+    "Windows PowerShell 5.1"
+  ]
+}

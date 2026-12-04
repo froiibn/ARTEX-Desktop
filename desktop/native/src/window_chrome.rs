@@ -33,7 +33,7 @@ pub(crate) fn viewport(platform: Platform, narrow: bool) -> egui::ViewportBuilde
         .with_inner_size(if narrow {
             [900.0, 620.0]
         } else {
-            [1320.0, 860.0]
+            [1440.0, 900.0]
         })
         .with_min_inner_size([900.0, 620.0])
         .with_resizable(true);

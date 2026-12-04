@@ -41,6 +41,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut smoke_project=false;
     let mut smoke_narrow = false;
     let mut smoke_target = model::Section::Overview;
+    let mut smoke_report=false;
     let mut smoke_dock = None;
     let mut smoke_dialog = false;
     let mut smoke_trash = false;
@@ -86,6 +87,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 smoke_target = match args.next().as_deref() {
                     Some("dashboard") => model::Section::Overview,
                     Some("targets") => model::Section::Targets,
+                    Some("report") => {smoke_report=true; model::Section::Targets},
                     Some("tasks") => model::Section::Tasks,
                     Some("sessions") => model::Section::Sessions,
                     Some("chat") => model::Section::Chat,
@@ -111,7 +113,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             "--help" => {
                 println!(
-                    "ARTEX Rust desktop\n--renderer auto|hardware|software|opengl\n--workspace ABSOLUTE_PATH [--create | --read-only]\n--profile ABSOLUTE_PATH\n--self-test --workspace NEW_ABSOLUTE_PATH\n--smoke [--smoke-project] --workspace ABSOLUTE_PATH --screenshot PNG_PATH [--smoke-screen dashboard|targets|tasks|sessions|chat|models|settings|approvals|files|archives] [--smoke-dock activity|management] [--smoke-dialog delete-preview|trash|about] [--smoke-narrow] [--smoke-hold-until NEW_ABSOLUTE_SENTINEL_PATH]"
+                    "ARTEX Rust desktop\n--renderer auto|hardware|software|opengl\n--workspace ABSOLUTE_PATH [--create | --read-only]\n--profile ABSOLUTE_PATH\n--self-test --workspace NEW_ABSOLUTE_PATH\n--smoke [--smoke-project] --workspace ABSOLUTE_PATH --screenshot PNG_PATH [--smoke-screen dashboard|targets|report|tasks|sessions|chat|models|settings|approvals|files|archives] [--smoke-dock activity|management] [--smoke-dialog delete-preview|trash|about] [--smoke-narrow] [--smoke-hold-until NEW_ABSOLUTE_SENTINEL_PATH]"
                 );
                 return Ok(());
             }
@@ -119,6 +121,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     validate_smoke_hold(smoke, smoke_hold_until.as_deref())?;
+    if smoke_report && (!smoke || !smoke_project) {return Err("--smoke-screen report requires --smoke-project and --smoke".into());}
     if smoke_project&&!smoke{return Err("--smoke-project requires --smoke".into());}
     if smoke_about && !smoke {
         return Err("--smoke-dialog about requires --smoke".into());
@@ -190,6 +193,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             graphics::started(cc, &profile);
             let mut app = app::NativeApp::new(cc, profile, workspace, smoke, screenshot, instance)?;
             app.smoke_target = smoke_target;
+            app.smoke_report=smoke_report;
             app.smoke_dock = smoke_dock;
             app.smoke_dialog = smoke_dialog;
             app.smoke_trash = smoke_trash;

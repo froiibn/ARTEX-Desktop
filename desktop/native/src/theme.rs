@@ -1,4 +1,4 @@
-//! Soft native utility styling. Font installation remains with the app.
+//! Neutral desktop tokens shared by every native pane. Font installation stays with the app.
 //! All symbols below are drawn shapes, independent of pictogram font coverage.
 use eframe::egui::{
     self, Color32, CornerRadius, FontFamily, FontId, Frame, InnerResponse, Margin, Painter, Rect,
@@ -16,6 +16,8 @@ pub struct Palette {
     pub accent: Color32,
     pub selection: Color32,
     pub selection_text: Color32,
+    pub primary: Color32,
+    pub primary_text: Color32,
     pub warning: Color32,
     pub error: Color32,
     pub success: Color32,
@@ -24,15 +26,20 @@ pub struct Palette {
 pub fn palette(dark: bool) -> Palette {
     if dark {
         Palette {
-            window: Color32::from_rgb(27, 31, 38),
-            panel: Color32::from_rgb(33, 38, 46),
-            surface: Color32::from_rgb(42, 49, 59),
-            text: Color32::from_rgb(232, 236, 242),
-            muted: Color32::from_rgb(171, 183, 200),
-            border: Color32::from_rgb(72, 85, 104),
-            accent: Color32::from_rgb(132, 184, 246),
-            selection: Color32::from_rgb(38, 92, 161),
-            selection_text: Color32::WHITE,
+            // Approved dark-gray concept: structural colors are achromatic;
+            // only semantic success/warning/error carry hue. Primary actions
+            // have their own fill/text so selected rows retain white text.
+            window: Color32::from_gray(36),
+            panel: Color32::from_gray(29),
+            surface: Color32::from_gray(45),
+            text: Color32::from_rgb(238, 238, 236),
+            muted: Color32::from_gray(168),
+            border: Color32::from_gray(65),
+            accent: Color32::from_gray(222),
+            selection: Color32::from_gray(65),
+            selection_text: Color32::from_rgb(238, 238, 236),
+            primary: Color32::from_rgb(222, 222, 219),
+            primary_text: Color32::from_gray(32),
             warning: Color32::from_rgb(237, 189, 105),
             error: Color32::from_rgb(249, 139, 139),
             success: Color32::from_rgb(122, 198, 151),
@@ -48,6 +55,8 @@ pub fn palette(dark: bool) -> Palette {
             accent: Color32::from_rgb(31, 91, 163),
             selection: Color32::from_rgb(36, 94, 167),
             selection_text: Color32::WHITE,
+            primary: Color32::from_rgb(36, 94, 167),
+            primary_text: Color32::WHITE,
             warning: Color32::from_rgb(135, 78, 10),
             error: Color32::from_rgb(179, 42, 42),
             success: Color32::from_rgb(30, 105, 58),
@@ -75,13 +84,13 @@ fn configure(style: &mut Style, dark: bool) {
     visuals.panel_fill = p.panel;
     visuals.window_fill = p.window;
     visuals.extreme_bg_color = if dark {
-        Color32::from_rgb(23, 27, 33)
+        Color32::from_gray(34)
     } else {
         Color32::from_rgb(238, 242, 248)
     };
     visuals.text_edit_bg_color = Some(visuals.extreme_bg_color);
     visuals.faint_bg_color = if dark {
-        Color32::from_rgb(34, 41, 51)
+        p.surface
     } else {
         Color32::from_rgb(239, 244, 250)
     };
@@ -105,15 +114,13 @@ fn configure(style: &mut Style, dark: bool) {
     visuals.indent_has_left_vline = true;
     visuals.disabled_alpha = 0.48;
     let hover = if dark {
-        Color32::from_rgb(53, 69, 89)
+        Color32::from_gray(55)
     } else {
         Color32::from_rgb(217, 232, 251)
     };
-    // egui shares selection.stroke between selectable-widget text and the
-    // focused TextEdit frame. A tinted selection keeps accent text readable
-    // while giving every native input a visible keyboard-focus outline.
-    // The dedicated primary button still uses the saturated palette.selection.
-    visuals.selection.bg_fill = hover;
+    // Selection text and input focus share egui's stroke. Keep it readable
+    // on selected rows; primary actions have separate fill/foreground tokens.
+    visuals.selection.bg_fill = if dark { p.selection } else { hover };
     visuals.selection.stroke = Stroke::new(1.5_f32, p.accent);
     for (widget, fill, border, text) in [
         (
@@ -126,7 +133,7 @@ fn configure(style: &mut Style, dark: bool) {
         (&mut visuals.widgets.hovered, hover, p.accent, p.text),
         // strong_text_color() also reads this foreground. Ordinary active
         // widgets must stay readable on neutral surfaces; selected widgets
-        // obtain their tinted-blue treatment from visuals.selection instead.
+        // obtain their selection treatment from visuals.selection instead.
         (&mut visuals.widgets.active, hover, p.accent, p.text),
         (&mut visuals.widgets.open, hover, p.accent, p.text),
     ] {
@@ -184,6 +191,42 @@ pub fn muted(ui: &Ui) -> Color32 {
     palette(ui.visuals().dark_mode).muted
 }
 
+// Logical-pixel geometry from the approved 16:10 desktop reference. These
+// values describe presentation only, never data limits or execution budgets.
+pub const REFERENCE_SIDEBAR: f32 = 246.0;
+pub const REFERENCE_LIST: f32 = 280.0;
+pub const REFERENCE_PADDING: i8 = 24;
+pub const REFERENCE_ROW: f32 = 34.0;
+pub fn reference_content(ui: &mut Ui) {
+    let p=palette(ui.visuals().dark_mode);
+    let style = ui.style_mut();
+    style.visuals.widgets.inactive.weak_bg_fill=p.surface;
+    style.visuals.widgets.inactive.bg_stroke=Stroke::new(1.0_f32,p.border);
+    style.text_styles.insert(TextStyle::Body, FontId::proportional(15.0));
+    style.text_styles.insert(TextStyle::Button, FontId::proportional(15.0));
+    style.spacing.item_spacing = egui::vec2(12.0, 8.0);
+    style.spacing.interact_size.y = 34.0;
+}
+/// Heading and trailing actions share a row, matching the reference panels.
+pub fn panel_header<R>(ui: &mut Ui, title: &str, icon: Icon, actions: impl FnOnce(&mut Ui) -> R) -> R {
+    let result = ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
+        paint_icon(ui.painter(), rect.shrink(1.0), icon, accent(ui));
+        ui.label(egui::RichText::new(title).size(19.0).strong());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), actions).inner
+    }).inner;
+    ui.add_space(10.0);
+    result
+}
+pub fn outlined_input(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
+    let p = palette(ui.visuals().dark_mode);
+    ui.scope(|ui| {
+        ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border);
+        ui.add(egui::TextEdit::singleline(text).hint_text(hint)
+            .margin(egui::vec2(10.0, 8.0)).desired_width(f32::INFINITY))
+    }).inner
+}
+
 /// One shared label/input geometry keeps forms readable without forcing a wide window.
 pub fn field_row<R>(ui: &mut Ui, label: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
     let width = ui.available_width().max(1.0);
@@ -238,7 +281,7 @@ pub fn surface_frame(style: &Style) -> Frame {
         .fill(palette(style.visuals.dark_mode).surface)
         .corner_radius(10)
         .inner_margin(16)
-        .stroke(Stroke::NONE)
+        .stroke(Stroke::new(1.0_f32, palette(style.visuals.dark_mode).border))
 }
 #[cfg(test)]
 pub fn surface<R>(
@@ -258,14 +301,14 @@ pub fn primary_button(ui: &mut Ui, label: &str) -> Response {
             &mut widgets.active,
             &mut widgets.open,
         ] {
-            visual.bg_fill = p.selection;
-            visual.weak_bg_fill = p.selection;
-            visual.fg_stroke = Stroke::new(1.0_f32, p.selection_text);
+            visual.bg_fill = p.primary;
+            visual.weak_bg_fill = p.primary;
+            visual.fg_stroke = Stroke::new(1.0_f32, p.primary_text);
             visual.bg_stroke = Stroke::NONE;
         }
-        widgets.hovered.bg_fill = p.selection.gamma_multiply(1.12);
+        widgets.hovered.bg_fill = p.primary.gamma_multiply(1.08);
         widgets.hovered.weak_bg_fill = widgets.hovered.bg_fill;
-        widgets.active.bg_stroke = Stroke::new(1.5_f32, p.selection_text);
+        widgets.active.bg_stroke = Stroke::new(1.5_f32, p.primary_text);
         ui.add(egui::Button::new(label))
     })
     .inner
@@ -813,6 +856,7 @@ mod tests {
 #[derive(Clone, Copy, Debug)]
 pub enum Icon {
     Workspace,
+    Target,
     Tasks,
     Chat,
     Graph,
@@ -875,6 +919,12 @@ pub fn paint_icon(painter: &Painter, rect: Rect, kind: Icon, color: Color32) {
         );
     };
     match kind {
+        Icon::Target => {
+            painter.circle_stroke(at(8.0,8.0),size*0.36,stroke);
+            painter.circle_stroke(at(8.0,8.0),size*0.17,stroke);
+            line((8.0,0.5),(8.0,4.0));line((8.0,12.0),(8.0,15.5));
+            line((0.5,8.0),(4.0,8.0));line((12.0,8.0),(15.5,8.0));
+        }
         Icon::Workspace | Icon::Files => {
             path(&[
                 (2.0, 13.0),

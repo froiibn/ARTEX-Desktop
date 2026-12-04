@@ -20,7 +20,8 @@ fn named_project() -> Fixture {
     )
 }
 fn type_name(f: &mut Fixture, name: &str) {
-    // New-project actions focus the real editor, so keyboard-only input works.
+    // Wait for the actual editor focus acknowledgement after menu retirement.
+    f.until(|app|!app.project_name_focus);
     f.frame(vec![egui::Event::Text(name.into())]);
     assert_eq!(f.app.workspace_name, name);
 }
@@ -97,9 +98,10 @@ fn project_library_ux_empty_home_creates_by_name_and_current_selection_does_not_
         "Generated storage directory must not appear as the project name: {visible}");
     let scope = view.workspace.scope.clone();
     let seq = view.generation.commit_seq;
-    f.click_visible("첫 서비스 / sample (열림)");
+    f.click_visible("▱  첫 서비스 / sample");
     assert_eq!(f.app.handle.scope().unwrap(), scope);
     assert!(!f.app.project_home);
+    f.click_visible("⋯");
     f.click_visible("모든 프로젝트");
     assert!(f.app.project_home);
     assert!(f.app.incoming_workspace.is_none());
@@ -170,6 +172,7 @@ fn project_library_ux_switch_cancel_preserves_data_common_model_keys_and_readonl
             .data
             .clone(),
     );
+    f.click_visible("⋯");
     f.click_visible("새 프로젝트");
     assert!(f.app.project_home);
     type_name(&mut f, "Cancelled project");
@@ -180,6 +183,7 @@ fn project_library_ux_switch_cancel_preserves_data_common_model_keys_and_readonl
     assert!(!cancelled.exists());
     assert_eq!(f.app.handle.scope().unwrap(), scope);
     assert!(!f.app.project_home);
+    f.click_visible("⋯");
     f.click_visible("새 프로젝트");
     type_name(&mut f, "Managed service B");
     f.click_visible("프로젝트 만들기");

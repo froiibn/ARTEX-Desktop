@@ -249,6 +249,7 @@ fn project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_s
         .header
         .id
         .clone();
+    select(&mut f,Section::Targets,None);
     f.app.project.draft_target(
         &site.url.replace("127.0.0.1", "localhost"),
         "Domain fixture",
@@ -266,11 +267,13 @@ fn project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_s
     // Same IP endpoint never merges the domain identity with the IP identity.
     assert_ne!(ip, domain);
     assert_eq!(snapshot(&f).records("analysis_targets").len(), 2);
-    f.click_visible("이 대상으로 대화 만들기");
+    f.click_visible("새 분석 대화");
     settle(&mut f);
     assert_eq!(f.app.section, Section::Chat);
     let conv = f.app.selected[&Section::Chat].clone().unwrap();
+    f.click_visible("대상 · localhost");
     f.click_visible("IP fixture");
+    f.click_visible("대상 · localhost, 127.0.0.1");
     f.type_composer_and_send(
         &conv,
         "Check only both selected local fixtures and save separate evidence.",
@@ -335,8 +338,10 @@ fn project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_s
     }
     drop(g);
     select(&mut f, Section::Targets, Some(&ip));
-    f.click_visible("보고서");
+    f.click_visible("종합 보고서");
+    f.click_visible("보고서 관리");
     f.click_visible("현재 저장 결과로 보고서 발행");
+    f.click_visible("보고서 관리");
     settle(&mut f);
     f.until(|app| {
         app.handle
@@ -349,6 +354,10 @@ fn project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_s
     });
     f.frame(vec![]);
     let report = snapshot(&f).records("target_reports")[0].clone();
+    f.click_visible("개선안 보기");
+    let reading=f.frame(vec![]);
+    assert!(Fixture::texts(&reading).join("\n").contains("TARGET_REPAIR_127.0.0.1"),"Published native table must open the captured repair, not a live finding");
+    f.click_visible("개선안 보기");
     let source = report.data["markdown"]["text"].as_str().unwrap().to_owned();
     assert!(source.contains("FINDING\\_ONLY\\_127.0.0.1"));
     assert!(!source.contains("FINDING\\_ONLY\\_localhost"));
@@ -468,7 +477,7 @@ fn project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_s
     );
     assert!(snapshot(&f).get("llm_profiles", &profile).is_some());
     select(&mut f, Section::Targets, Some(&ip));
-    f.click_visible("보고서");
+    f.click_visible("종합 보고서");
     let read_only_export = f._dir.path().join("readonly-target-report.md");
     TEST_EXPORT_DESTINATIONS.with(|q| q.borrow_mut().push_back(Some(read_only_export.clone())));
     f.click_visible("Markdown 내보내기");
@@ -964,7 +973,7 @@ fn project_target_scope_reduction_stops_active_model_before_excluding() {
         .header
         .id
         .clone();
-    f.click_visible("이 대상으로 대화 만들기");
+    f.click_visible("새 분석 대화");
     settle(&mut f);
     let conv = f.app.selected[&Section::Chat].clone().unwrap();
     f.type_composer_and_send(
@@ -973,6 +982,7 @@ fn project_target_scope_reduction_stops_active_model_before_excluding() {
     );
     f.until(|_| !provider.requests().is_empty());
     select(&mut f, Section::Targets, Some(&target));
+    f.click_visible("대상 설정");
     f.click_visible("분석 범위에 포함");
     settle(&mut f);
     let g = snapshot(&f);

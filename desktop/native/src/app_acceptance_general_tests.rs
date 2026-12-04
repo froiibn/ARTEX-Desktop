@@ -387,6 +387,9 @@ fn general_health_and_os_session_workspace_access_reopen_without_web_password() 
     // The requested native application uses local profile/workspace ownership.
     // The old server password operations are deliberately absent from the UI;
     // opening another local space must preserve and isolate the first one.
+    // Project switching lives in the integrated titlebar menu. Exercise the
+    // visible menu before selecting its command, preserving the switch checks.
+    f.click_visible("⋯");
     f.click_visible("새 프로젝트");
     assert!(f.app.project_home);
     f.click_visible("예: 내 서비스 보안 점검");
@@ -397,6 +400,7 @@ fn general_health_and_os_session_workspace_access_reopen_without_web_password() 
     f.until(|app|app.pending.is_empty()&&app.handle.status().phase==ServicePhase::Ready&&app.handle.scope().is_some_and(|s|s.workspace_id!=scope.workspace_id));
     assert!(f.app.handle.view().unwrap().generation.get("task_categories",&category).is_none());
     assert!(new_path.starts_with(std::fs::canonicalize(&f.app.profile).unwrap().join("projects")));
+    f.click_visible("⋯");
     f.click_visible("모든 프로젝트");assert!(f.app.project_home);
     f.click_visible("OS session project fixture\n클릭하여 이어서 작업");
     assert!(f.app.incoming_workspace.is_some());f.click_visible("저장 후 전환");

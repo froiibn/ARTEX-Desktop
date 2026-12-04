@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-05",
+  "classification": "explicit UI layout change verification; earlier visual acceptance superseded",
+  "source_base": "171bf5a2a699875962ac6d75e13de0acf0b14f54",
+  "source_worktree_dirty": true,
+  "build": {
+    "kind": "local-development-build",
+    "distribution_ready": false,
+    "profile": "release",
+    "platform": "win32",
+    "built_utc": "2026-12-04T17:28:37.381001+00:00",
+    "executable": "ARTEX.exe",
+    "executable_sha256": "0a11bf7678549488211a6873774695a11e137d3e18c30d2d0f1710c089dda77f",
+    "source_commit": "171bf5a2a699875962ac6d75e13de0acf0b14f54",
+    "source_worktree_dirty": true
+  },
+  "source_files": {
+    "desktop/native/src/app.rs": "69f6dbe3c8b9d90d6ba7f85653b3af8a5cb740f937eae3e8902e4b0394826e8a",
+    "desktop/native/src/app_acceptance_helpers.rs": "328b4174d07102bc480f0954859ab8c8c86e96c2c04f86081a98b8eb3f436a52",
+    "desktop/native/src/app_dark_gray_ui_tests.rs": "5b2000c0227d6479b5121a36afe1c4ab201f5dff9336a440dd765bbb095b17fe",
+    "desktop/native/src/app_project_library_e2e_tests.rs": "2580e01edc5d8b48304730bff9a2309022253533947c5f37eb9f202891561ad4",
+    "desktop/native/src/app_project_target_e2e_tests.rs": "312cc8122e2285bb2f04dc156de5a9b8101ba98ef05ddbef1dc03da5b1ef4f9c",
+    "desktop/native/src/app_workflow_e2e_tests.rs": "cc37259df2379f0ff5d2a0b63937a9ee3882998b6ba2c358128195a3855b92b2",
+    "desktop/native/src/main.rs": "93143880301a440c1e05734d31f2bbd8305661a9a300e31b004c19cbbd3b25f9",
+    "desktop/native/src/panes.rs": "128d3a111a72ab4b0fd759271515256aa8ce89d373fcdf6d01c7c167d27539a0",
+    "desktop/native/src/project_overview.rs": "e995c07f09a136d071e58f11aabd46c0921c004ade30383974e26c632b90b610",
+    "desktop/native/src/project_report.rs": "80172ca8efef37e8cd0a7f64b8caa3cf4e199f0aff92776850b2ddec9267b828",
+    "desktop/native/src/project_ui.rs": "a99d3122e0a21635a2e4bb20361689637df1e3e97d400a4178120196ad48e9dc",
+    "desktop/native/src/reference_ui.rs": "a1a72942446cf6cf08426e5dc2dbe41b3d611bc7b806484e6982a8ef93ff355a",
+    "desktop/native/src/theme.rs": "a7f9f22221712ae660af84fe143bcfe5145c909e0485a4d8c43219598aad491e",
+    "desktop/native/src/window_chrome.rs": "2893527272440d8b9a1a8b2d3544d78d3355f5ea94cdd1fa157763c496f32dd1",
+    "desktop/native/src/workbench.rs": "df6e0dd44efe4b21ec2c6f2b48acea3eb0a48f0acd51e054c57153a7791b2824",
+    "desktop/native/src/workspace_landing.rs": "4bbda4bfd39150206688b6083c0a45610027204ae0d28dc860c652484eabd8d9"
+  },
+  "tests": [
+    {
+      "name": "테마",
+      "passed": 6,
+      "failed": 0,
+      "ignored": 0,
+      "log": "accepted-theme__.log",
+      "sha256": "9bbdc8abfc23e32152cc9605c2ecf8326e555e0be8665cf9f699e10b39913432"
+    },
+    {
+      "name": "창 프레임",
+      "passed": 6,
+      "failed": 0,
+      "ignored": 0,
+      "log": "accepted-window_chrome__.log",
+      "sha256": "1ca1723363a758a3f6637b699470458d3e4cf7d09d7df4b1da4509cdb001ea44"
+    },
+    {
+      "name": "탐색·목록·관리",
+      "passed": 18,
+      "failed": 0,
+      "ignored": 0,
+      "log": "accepted-workbench__.log",
+      "sha256": "6d6c5f88d54e8d9485cee5d9f00631dde81b4f82ef93db9dd7f153859667176e"
+    },
+    {
+      "name": "대화·도구·승인",
+      "passed": 59,
+      "failed": 0,
+      "ignored": 0,
+      "log": "accepted-panes__.log",
+      "sha256": "707887ee46cbacd9024e221333d25751a7a53b2f73ec6da6316e33a30f3c949b"
+    },
+    {
+      "name": "시안 배치·표시 불변·대화·보고서·설정 가시성",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "log": "accepted-dark_gray_ui__.log",
+      "sha256": "b7152710a4aa05fc90e794ddb80e7dfcd56b3ab8878bd0b8a5410b2fb4478e45"
+    },
+    {
+      "name": "대상별 분석·도구·발견·보고서·삭제·재열기",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "log": "accepted-project_target_actual_ui_multitarget_tools_reports_export_reopen_and_common_settings.log",
+      "sha256": "2cbcd24b3a96379d96119dd7d0b3a15880c28260eb924326e70f328b8a75a3c9"
+    },
+    {
+      "name": "프로젝트 생성·전환·취소·공통 모델·키 유지",
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0,
+      "log": "accepted-project_library_ux_.log",
+      "sha256": "aa0d75cd1e7ed7da43e4fb1ac905f21bcd9631461f94558739e0daaa694d3030"
+    }
+  ],
+  "native_tests_passed": 93,
+  "script_tests_passed": 16,
+  "captures": [
+    {
+      "name": "shipping-home",
+      "png": "shipping-home/window.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "3dd94ec0d6fa4808676d798fdf44a3235f394a5d7cbbbb8ac2b687257645e394",
+      "scope": "workspace_a3996942fffe2af80cb048292e187bd4",
+      "orderly_shutdown": true
+    },
+    {
+      "name": "shipping-chat",
+      "png": "shipping-chat/window.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "07dd2e46a2bbf8e1e3fa0562674115e702bc8258c33a8e41f2e15d3649b20f77",
+      "scope": "workspace_a3996942fffe2af80cb048292e187bd4",
+      "orderly_shutdown": true
+    },
+    {
+      "name": "shipping-report",
+      "png": "shipping-report/window.png",
+      "size": [
+        2160,
+        1350
+      ],
+      "sha256": "4a94a81d9b7622f80294eabfac76490283ae1ca86368c085fd4901a7f5593b09",
+      "scope": "workspace_a3996942fffe2af80cb048292e187bd4",
+      "orderly_shutdown": true
+    },
+    {
+      "name": "shipping-home-narrow",
+      "png": "shipping-home-narrow/window.png",
+      "size": [
+        1350,
+        930
+      ],
+      "sha256": "70d6cacebed80472c1ccf8c98324242f4964f26892067d51030729434d81018a",
+      "scope": "workspace_a3996942fffe2af80cb048292e187bd4",
+      "orderly_shutdown": true
+    },
+    {
+      "name": "shipping-chat-narrow",
+      "png": "shipping-chat-narrow/window.png",
+      "size": [
+        1350,
+        930
+      ],
+      "sha256": "801eb8299a27c09cdbec9e525d5bc8d55de2a4d43ce08d7044f1ca3f94fb9fad",
+      "scope": "workspace_a3996942fffe2af80cb048292e187bd4",
+      "orderly_shutdown": true
+    },
+    {
+      "name": "shipping-report-narrow",
+      "png": "shipping-report-narrow/window.png",
+      "size": [
+        1350,
+        930
+      ],
+      "sha256": "749147d169c64ca44eafebd85d05161ff073ee37b090c2a09c320f2040e90c59",
+      "scope": "workspace_a3996942fffe2af80cb048292e187bd4",
+      "orderly_shutdown": true
+    }
+  ],
+  "graphics_cases": 4,
+  "selftest_exit_code": 0,
+  "evidence_root": "../.organization/reference-ui-rebuild-20261205",
+  "limitations": [
+    "Windows local fixtures; no external production site or user key",
+    "egui pointer/keyboard input plus native OS captures; no direct OS mouse automation",
+    "macOS/Arch hardware not requalified",
+    "81-tool/339-row original parity acceptance not rerun by this UI work",
+    "Initial transient localhost HTTP fixture failure retained; unchanged network path passed twice afterward",
+    "Earlier failed layouts and test attempts retained as intermediate evidence"
+  ],
+  "footer_pixel_verification": "footer-pixel-verification.json",
+  "static_contract_validation": "passed: 54 tables / 571 fields, 261 routes, 258 UI operations, 81 tools; 1296 schemas compiled; not an end-to-end rerun",
+  "matrix_structure_validation": "passed; historical feature acceptance unchanged",
+  "native_selftest_evidence": "selftest-shipping-verified.stdout.log; process exit 0 verified via retained process handle"
+}

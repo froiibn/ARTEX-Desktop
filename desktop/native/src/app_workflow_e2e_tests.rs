@@ -89,6 +89,7 @@ impl Fixture {
             screenshot: None,
             smoke: false,
             smoke_target: Section::Overview,
+            smoke_report:false,
             smoke_dock: None,
             smoke_dialog: false,
             smoke_trash: false,
@@ -137,7 +138,7 @@ impl Fixture {
         fixture
     }
     fn source_area(&self)->egui::Rect {
-        if self.app.section==Section::Chat {self.app.drawer.body_rect.expect("Chat source drawer must be visible")} else {self.ctx.available_rect()}
+        if self.app.section==Section::Chat || (self.app.reference_shell() && self.app.drawer.open) {self.app.drawer.body_rect.expect("Source drawer must be visible")} else {self.ctx.available_rect()}
     }
     fn scroll_drawer_top(&mut self) {
         let area=self.source_area();
@@ -175,8 +176,11 @@ impl Fixture {
                 self.frame(vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:true,modifiers:Default::default()}]);
                 return self.frame(vec![egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:false,modifiers:Default::default()}]);
             }
-            let pos=self.source_area().center();
-            output=self.frame(vec![egui::Event::PointerMoved(pos),egui::Event::MouseWheel{unit:egui::MouseWheelUnit::Point,delta:egui::vec2(0.,-self.source_area().height()*0.5),modifiers:Default::default()}]);
+            // Ordinary pane buttons may require scrolling without a source
+            // drawer. Drawer-result assertions still require its real bounds.
+            let area=if self.app.drawer.open {self.app.drawer.body_rect.unwrap_or(self.ctx.available_rect())}else{self.ctx.available_rect()};
+            let pos=area.center();
+            output=self.frame(vec![egui::Event::PointerMoved(pos),egui::Event::MouseWheel{unit:egui::MouseWheelUnit::Point,delta:egui::vec2(0.,-area.height()*0.5),modifiers:Default::default()}]);
         }
         panic!("Actual visible button missing: {label}; {:?}",Fixture::texts(&output));
     }
@@ -191,7 +195,7 @@ impl Fixture {
         }).expect("Actual Chat editor hint must be visible");
         self.frame(vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:true,modifiers:Default::default()}]);
         self.frame(vec![egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:false,modifiers:Default::default()},egui::Event::Text(text.into())]);
-        self.click_visible("보내기 · Ctrl+Enter");
+        self.click_visible(if self.app.reference_shell(){"↑"}else{"보내기 · Ctrl+Enter"});
         if self.app.handle.view().is_some_and(|v|v.workspace.project_model_version==artex_core::project::MODEL_VERSION) {
             let (action,pinned,scope)=self.app.pending.values().find_map(|p|match p {Purpose::ProjectPrepare{action,pinned,scope,..}=>Some((action,pinned,scope)),_=>None}).expect("Project composer must submit typed Prepare");
             assert_eq!(&pinned.workspace.scope,scope);
@@ -238,8 +242,11 @@ impl Fixture {
         select(self,section,selected);
         let view=self.app.handle.view().unwrap();
         self.app.source_operations.seed_query_for_app_test(&view,section,selected,method,params);
-        if section==Section::Chat {
-            if !self.app.drawer.open || self.app.drawer.tab!=DrawerTab::Management {self.click_visible("추가 관리");}
+        if section==Section::Chat || self.app.reference_shell() {
+            if !self.app.drawer.open || self.app.drawer.tab!=DrawerTab::Management {
+                if self.app.reference_shell() {self.click_visible("⋯");}
+                self.click_visible("추가 관리");
+            }
             assert!(self.app.drawer.open && self.app.drawer.tab==DrawerTab::Management);
         } else {
             // Non-chat SourceOperations is the real inline disclosure. Chrome
@@ -953,3 +960,6 @@ mod project_target;
 
 #[path="app_project_library_e2e_tests.rs"]
 mod project_library_ux;
+
+#[path="app_dark_gray_ui_tests.rs"]
+mod dark_gray_ui;

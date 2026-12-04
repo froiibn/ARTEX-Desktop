@@ -233,6 +233,7 @@ pub fn multiline(ui: &mut egui::Ui, label: &str, value: &mut String, rows: usize
 }
 
 pub struct Panes {
+    pub(crate) reference_chrome: bool,
     pub projection: BTreeMap<String, Value>,
     pub title: String,
     pub description: String,
@@ -513,6 +514,7 @@ impl Default for Panes {
     fn default() -> Self {
         Self {
             projection: BTreeMap::new(),
+            reference_chrome: false,
             title: String::new(),
             description: String::new(),
             goal: String::new(),
@@ -1042,7 +1044,11 @@ impl Panes {
                     .is_none_or(|r| r.header.version != e.version)
             });
             ui.push_id(&qid, |ui| {
-                crate::theme::group(ui, "사용자 답변 필요", |ui| {
+                let p=crate::theme::palette(ui.visuals().dark_mode);
+                let frame=crate::theme::surface_frame(ui.style());
+                let frame=if self.reference_chrome {frame.stroke(egui::Stroke::new(1.0_f32,p.warning))}else{frame};
+                frame.show(ui, |ui| {
+                    ui.strong("사용자 답변 필요");
                     self.approval_status(ui, "user.answer", &qid);
                     if conflict {
                         ui.colored_label(ui.visuals().warn_fg_color, "질문 또는 실행 상태가 변경되었습니다. 질문을 다시 불러오세요.");
@@ -1059,11 +1065,18 @@ impl Panes {
                         ui.label(if question.data["kind"] == "plan_approval" { "제안한 계획 이후 실행을 승인하시겠습니까?" } else { "이 도구 실행을 승인하시겠습니까?" });
                         ui.strong(text(payload, "name"));
                         if !payload["input"].is_null() { ui.collapsing("실행 입력 확인", |ui| { read_value(ui, &payload["input"]); }); }
-                        crate::theme::toolbar(ui, |ui| {
-                            for (label, approved) in [("승인", true), ("거부", false)] {
-                                if ui.add_enabled(!busy, egui::Button::new(label)).clicked() { submitted = Some(json!({"approved":approved})); }
-                            }
-                        });
+                        if self.reference_chrome {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui| {
+                                if ui.add_enabled_ui(!busy,|ui|crate::theme::primary_button(ui,"승인")).inner.clicked(){submitted=Some(json!({"approved":true}));}
+                                if ui.add_enabled_ui(!busy,|ui|crate::theme::secondary_button(ui,"거부")).inner.clicked(){submitted=Some(json!({"approved":false}));}
+                            });
+                        } else {
+                            crate::theme::toolbar(ui, |ui| {
+                                for (label, approved) in [("승인", true), ("거부", false)] {
+                                    if ui.add_enabled(!busy, egui::Button::new(label)).clicked() { submitted = Some(json!({"approved":approved})); }
+                                }
+                            });
+                        }
                     } else {
                         let answer = self.flow.question_drafts.entry(qid.clone()).or_insert(json!({"answers":{}}));
                         ui.add_enabled_ui(!busy, |ui| {
@@ -1484,7 +1497,7 @@ impl Panes {
         effects: &mut Vec<Effect>,
     ) {
         if selected.is_none() && task.is_none() {
-            ui.heading("새 대화");
+            if !self.reference_chrome { ui.heading("새 대화"); }
             crate::theme::field_row(ui, "에이전트", |ui| {
                 egui::ComboBox::from_id_salt("chat_agent")
                     .width(ui.available_width())
@@ -1528,7 +1541,7 @@ impl Panes {
         let header_top = header_ui.cursor().top();
         {
         let ui=&mut header_ui;
-        ui.horizontal_wrapped(|ui| {
+        if !self.reference_chrome { ui.horizontal_wrapped(|ui| {
             let title = selected
                 .map(display_name)
                 .unwrap_or_else(|| "작업 대화".into());
@@ -1574,6 +1587,7 @@ impl Panes {
                 }
             }
         });
+        }
         let related = snapshot
             .records("agent_runs")
             .into_iter()
@@ -1600,8 +1614,8 @@ impl Panes {
                 let status = crate::analysis_status::project(snapshot, task, &self.engine_epoch);
                 ui.strong(status.headline).on_hover_text(status.detail);
             }
-            ui.small(format!("관련 실행 {running} · 응답 대기 {waiting}"));
-            if let Some(conversation) = selected {
+            if !self.reference_chrome { ui.small(format!("관련 실행 {running} · 응답 대기 {waiting}")); }
+            if let Some(conversation) = selected.filter(|_| !self.reference_chrome) {
                 ui.small(text(&conversation.data, "agent_key"));
             }
         });
@@ -1749,7 +1763,7 @@ impl Panes {
         ui.set_width(ui.available_width());
         if dense_composer { ui.spacing_mut().item_spacing.y = 6.0; }
         ui.horizontal_wrapped(|ui| {
-            if dense_composer { ui.small(RichText::new("메시지").weak()); } else { ui.weak("메시지"); }
+            if !self.reference_chrome { if dense_composer { ui.small(RichText::new("메시지").weak()); } else { ui.weak("메시지"); } }
             if self.flow.pending_messages.contains_key(&attachment_scope) {
                 ui.spinner();
                 ui.small("저장·실행 요청 확인 중");
@@ -1759,7 +1773,7 @@ impl Panes {
             egui::TextEdit::multiline(&mut self.draft_message)
                 .id_salt(("chat-input", &attachment_scope))
                 .frame(false)
-                .desired_rows(if dense_composer {1}else if compact_composer {2}else{3})
+                .desired_rows(if dense_composer {1}else if self.reference_chrome || compact_composer {2}else{3})
                 .desired_width(f32::INFINITY)
                 .hint_text(format!("메시지를 입력하세요. {send_shortcut}로 보냅니다.")),
         );
@@ -1786,7 +1800,8 @@ impl Panes {
             }
         }
         let clicked = ui.horizontal_wrapped(|ui| {
-            if ui.button("파일 첨부 준비").clicked() {
+            if self.reference_chrome { self.composer_model_picker(ui, snapshot, selected, effects); }
+            if ui.button(if self.reference_chrome {"첨부"} else {"파일 첨부 준비"}).on_hover_text("파일 첨부 준비").clicked() {
                 self.staged_request(effects, &format!("chat-upload:{attachment_scope}"), "ui.chatUpload", json!({"scope":if task.is_some(){"task"}else{"session"},"id":attachment_scope}), None);
             }
             self.reference_picker(ui, snapshot);
@@ -1797,7 +1812,11 @@ impl Panes {
                         .get(&attachment_scope)
                         .is_some_and(|a| !a.is_empty()))
                     && !self.flow.pending_messages.contains_key(&attachment_scope);
-            ui.add_enabled_ui(can_send, |ui| crate::theme::primary_button(ui, &send_label)).inner.clicked()
+            if self.reference_chrome {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_enabled_ui(can_send, |ui| crate::theme::primary_button(ui, "↑")).inner.on_hover_text(&send_label).clicked()
+                }).inner
+            } else { ui.add_enabled_ui(can_send, |ui| crate::theme::primary_button(ui, &send_label)).inner.clicked() }
         }).inner;
         clicked || ui.input(|i| (i.modifiers.ctrl || i.modifiers.command) && i.key_pressed(egui::Key::Enter))
         });
@@ -1852,8 +1871,24 @@ impl Panes {
             }
         }
     }
+    fn composer_model_picker(&self, ui: &mut egui::Ui, snapshot: &Snapshot, conversation: Option<&Record>, effects: &mut Vec<Effect>) {
+        let Some(conversation) = conversation else { return; };
+        let original = conversation.data["llm_profile_id"].as_str().map(str::to_owned);
+        let mut choice = original.clone();
+        let label = choice.as_deref().and_then(|id| snapshot.get("llm_profiles",id)).map(display_name).unwrap_or_else(|| "에이전트 기본 모델".into());
+        ui.add_enabled_ui(!self.read_only, |ui| {
+            egui::ComboBox::from_id_salt(("composer-model", &conversation.header.id)).width(160.0).selected_text(label).show_ui(ui, |ui| {
+                for profile in snapshot.records("llm_profiles") {
+                    ui.selectable_value(&mut choice, Some(profile.header.id.clone()), display_name(profile));
+                }
+            });
+        });
+        if choice != original && choice.is_some() {
+            command(effects,"ui.updateConversationProfile",json!({"id":conversation.header.id,"llm_profile_id":choice}),vec![expected(conversation)]);
+        }
+    }
     fn reference_picker(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot) {
-        ui.menu_button("객체 참조 삽입", |ui| {
+        ui.menu_button(if self.reference_chrome {"참조"} else {"객체 참조 삽입"}, |ui| {
             crate::theme::text_field(ui, "이름 또는 ID 검색", &mut self.flow.mention_query);
             let query = self.flow.mention_query.trim().to_lowercase();
             let mut candidates = Vec::new();
@@ -2336,7 +2371,7 @@ fn recent_first(rows: &mut Vec<&Record>) {
             .then(b.header.id.cmp(&a.header.id))
     });
 }
-fn compact_time(value: &str) -> String {
+pub(crate) fn compact_time(value: &str) -> String {
     presentation_time(value)
 }
 pub(crate) fn presentation_time(value: &str) -> String {
@@ -2363,7 +2398,7 @@ fn cancellable_run(run: &Record) -> bool {
         "queued" | "running" | "waiting" | "paused"
     )
 }
-fn chat_can_stop(s: &Snapshot, conversation: Option<&str>, task: Option<&str>) -> bool {
+pub(crate) fn chat_can_stop(s: &Snapshot, conversation: Option<&str>, task: Option<&str>) -> bool {
     s.records("agent_runs").into_iter().any(|run| {
         cancellable_run(run)
             && if let Some(id) = conversation {
@@ -2427,7 +2462,7 @@ fn intent_action_allowed(
             }
     })
 }
-fn state_label(state: &str) -> &str {
+pub(crate) fn state_label(state: &str) -> &str {
     match state {
         "running" => "실행 중",
         "waiting" => "응답 대기",
@@ -2748,14 +2783,14 @@ fn message_ui(ui: &mut egui::Ui, id: &str, data: &Value, ts: &str) {
                         .inner_margin(egui::Margin::symmetric(10, 8))
                         .corner_radius(8)
                         .fill(if kind == "user" {
-                            ui.visuals().faint_bg_color
+                            crate::theme::palette(ui.visuals().dark_mode).surface
                         } else {
                             egui::Color32::TRANSPARENT
                         })
                         .show(ui, |ui| {
                             ui.horizontal_wrapped(|ui| {
                                 ui.strong(who);
-                                ui.small(compact_time(ts));
+                                ui.small(presentation_short_time(ts)).on_hover_text(compact_time(ts));
                                 if data["is_error"] == true {
                                     state_badge(ui, "failed");
                                 }
@@ -2810,7 +2845,9 @@ fn message_ui(ui: &mut egui::Ui, id: &str, data: &Value, ts: &str) {
                                             },
                                             if *error { " · 오류" } else { "" }
                                         );
-                                        let _rendered = egui::CollapsingHeader::new(label)
+                                        let _rendered = crate::theme::surface_frame(ui.style()).inner_margin(10).show(ui,|ui| {
+                                            ui.set_min_width(ui.available_width());
+                                            egui::CollapsingHeader::new(label)
                                             .id_salt((id, index, "tool"))
                                             .default_open(*error)
                                             .show(ui, |ui| {
@@ -2834,7 +2871,8 @@ fn message_ui(ui: &mut egui::Ui, id: &str, data: &Value, ts: &str) {
                                                         }
                                                     },
                                                 );
-                                            });
+                                            })
+                                        }).inner;
                                         #[cfg(all(test, windows))]
                                         if *result {
                                             TOOL_RESULT_OBSERVATIONS.with(|items| items.borrow_mut().push(ToolResultObservation {
@@ -4451,11 +4489,13 @@ mod draft_lifecycle_tests {
             }
             serde_json::from_value(json!({"header":{"id":id,"collection":collection,"version":"4","commit_seq":"7","created_at":"2026-10-13T00:00:00Z","updated_at":"2026-10-13T00:00:00Z","legacy_key":null},"data":data})).unwrap()
         }
+        for reference in [false,true] {
         for method in ["ui.interceptDecide", "user.answer"] {
             for central in [420.0, 820.0] {
                 let ctx = egui::Context::default();
                 crate::app::configure(&ctx);
                 let mut panes = Panes::default();
+                panes.reference_chrome=reference;
                 let mut effects = vec![];
                 let run = record("agent_runs", "run", json!({"state":"waiting"}));
                 let pending = if method == "user.answer" {
@@ -4501,6 +4541,7 @@ mod draft_lifecycle_tests {
                         },
                         |ctx| {
                             egui::CentralPanel::default().show(ctx, |ui| {
+                                if reference {crate::theme::reference_content(ui);}
                                 if method == "user.answer" {
                                     panes.pending_questions(ui, &snapshot, &run, &mut effects);
                                 } else {
@@ -4564,6 +4605,7 @@ mod draft_lifecycle_tests {
                 assert!(pending_output.shapes.iter().any(|s|matches!(&s.shape,egui::epaint::Shape::Text(t) if t.galley.text().contains("처리 중"))));
                 assert_eq!(snapshot, original);
             }
+        }
         }
     }
     #[test]

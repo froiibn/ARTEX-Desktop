@@ -2,6 +2,8 @@
 //! NativeApp's original single active Section and pinned command generation.
 use super::*;
 use crate::theme::{self, Icon};
+#[path = "reference_ui.rs"]
+mod reference_ui;
 fn shortcut(key: &str) -> String {
     crate::window_chrome::Platform::current().shortcut(key)
 }
@@ -1547,7 +1549,7 @@ impl NativeApp {
             self.section = section;
             self.search.clear();
             self.panes.projection.clear();
-            if section != Section::Chat && self.drawer.tab == DrawerTab::Management {
+            if section != Section::Chat && self.drawer.tab == DrawerTab::Management && !self.reference_shell() {
                 self.drawer.tab = DrawerTab::Activity;
             }
         }
@@ -1567,7 +1569,7 @@ impl NativeApp {
 
     pub(super) fn draw_chrome(&mut self, ctx: &egui::Context) -> Vec<OperationSubmission> {
         let mut source_submissions = Vec::new();
-        if self.section != Section::Chat && self.drawer.tab == DrawerTab::Management {
+        if self.section != Section::Chat && self.drawer.tab == DrawerTab::Management && !self.reference_shell() {
             self.drawer.tab = DrawerTab::Activity;
         }
         self.list_preferences
@@ -1589,10 +1591,12 @@ impl NativeApp {
             )
             .map(|_| self.details_open())
         });
+        let reference = self.reference_shell();
         let window_titlebar = crate::window_chrome::show_titlebar(
             ctx,
             crate::window_chrome::Platform::current(),
             |ui| {
+                let mut application_menus = |ui: &mut egui::Ui| {
                 egui::MenuBar::new().ui(ui, |ui| {
                     ui.menu_button("파일", |ui| {
                         if ui
@@ -1759,6 +1763,14 @@ impl NativeApp {
                         }
                     });
                 });
+                };
+                if reference { ui.menu_button("☰", |ui| application_menus(ui)); }
+                else { application_menus(ui); }
+                drop(application_menus);
+                if reference {
+                    ui.small(if self.project_home || self.section == Section::Overview { "프로젝트" } else { self.section.label() });
+                    if view.is_some() { ui.menu_button("⋯", |ui| self.reference_context_menu(ui)); }
+                }
             },
         );
         for action in window_titlebar.actions {
@@ -1768,7 +1780,7 @@ impl NativeApp {
                 crate::window_chrome::dispatch_action(ctx, action);
             }
         }
-        if view.is_some() {
+        if view.is_some() && !reference {
             egui::TopBottomPanel::top("desktop_context_toolbar")
             .frame(theme::toolbar_frame(&ctx.style()))
             .show(ctx, |ui| {
@@ -1884,6 +1896,7 @@ impl NativeApp {
                     });
                 });
         }
+        if reference { self.draw_reference_status(ctx); } else {
         egui::TopBottomPanel::bottom("desktop_status_bar")
             .frame(theme::status_frame(&ctx.style()))
             .show(ctx, |ui| {
@@ -1948,6 +1961,7 @@ impl NativeApp {
                     });
                 });
             });
+        }
         self.drawer.last_rect = None;
         self.drawer.body_rect = None;
         if self.drawer.open {
@@ -1959,7 +1973,7 @@ impl NativeApp {
             let panel = drawer_panel(ctx, minimum_content, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for tab in [DrawerTab::Activity, DrawerTab::Management] {
-                        if tab == DrawerTab::Management && self.section != Section::Chat {
+                        if tab == DrawerTab::Management && self.section != Section::Chat && !reference {
                             continue;
                         }
                         if ui
@@ -2075,6 +2089,7 @@ impl NativeApp {
     }
 
     pub(super) fn draw_navigation(&mut self, ctx: &egui::Context) {
+        if self.reference_shell() { self.draw_reference_navigation(ctx); return; }
         let reveal = std::mem::take(&mut self.navigation_reveal);
         let projects = self.projects.clone();
         let active = self.handle.view().map(|view| view.workspace.root.clone());
@@ -2162,6 +2177,10 @@ impl NativeApp {
         read_only: bool,
     ) {
         self.panes.set_read_only(read_only);
+        if self.reference_shell() && matches!(self.section, Section::Chat | Section::Targets) {
+            self.draw_reference_objects(ctx, snapshot, read_only);
+            return;
+        }
         if (self.section.collection().is_none() && self.section != Section::Skills)
             || !self.list_preferences.open(self.section)
         {

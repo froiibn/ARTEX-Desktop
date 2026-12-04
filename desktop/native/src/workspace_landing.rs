@@ -104,7 +104,15 @@ pub(crate) fn show(
                         let edit=ui.add_enabled_ui(!busy,|ui|ui.add_sized(egui::vec2(edit_width,40.0),
                             egui::TextEdit::singleline(name).id_salt("managed-project-name")
                                 .margin(egui::vec2(10.0,9.0)).hint_text("예: 내 서비스 보안 점검"))).inner;
-                        if *focus_name && !busy { edit.request_focus(); *focus_name=false; }
+                        if *focus_name && !busy {
+                            // Closing a project menu can retire focus at the
+                            // end of its frame. Keep the request until the real
+                            // editor acknowledges it after that popup closes.
+                            if edit.has_focus() { *focus_name=false; }
+                            else if !egui::Popup::is_any_open(ui.ctx()) {
+                                edit.request_focus();ui.ctx().request_repaint();
+                            }
+                        }
                         if ui.add_enabled(!busy&&!name.trim().is_empty(),button(ui,"프로젝트 만들기",true)
                             .min_size(egui::vec2(create_width,38.0))).clicked() {action=Some(Action::Create);}
                     });
@@ -145,7 +153,7 @@ fn card(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
     let p = theme::palette(ui.visuals().dark_mode);
     let width = ui.available_width();
     egui::Frame::new()
-        .fill(p.panel)
+        .fill(p.surface)
         .stroke(Stroke::new(1.0_f32, p.border.gamma_multiply(0.6)))
         .corner_radius(12)
         .inner_margin(20)
@@ -157,12 +165,12 @@ fn card(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
 fn button(ui: &egui::Ui, label: &str, primary: bool) -> egui::Button<'static> {
     let p = theme::palette(ui.visuals().dark_mode);
     egui::Button::new(RichText::new(label.to_owned()).color(if primary {
-        p.selection_text
+        p.primary_text
     } else {
         p.text
     }))
     .frame(true)
-    .fill(if primary { p.selection } else { p.surface })
+    .fill(if primary { p.primary } else { p.surface })
     .stroke(Stroke::new(
         1.0_f32,
         if primary { p.accent } else { p.border },
