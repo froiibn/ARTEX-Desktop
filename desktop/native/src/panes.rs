@@ -1626,11 +1626,7 @@ impl Panes {
         let width = chat_reading_rect(available,available.center().x).width();
         let compact_composer = ui.available_height() < 460.0 || width < 500.0;
         let dense_composer = ui.available_height() < 300.0;
-        let send_shortcut = if ui.ctx().os() == egui::os::OperatingSystem::Mac {
-            "⌘+Enter"
-        } else {
-            "Ctrl+Enter"
-        };
+        let send_shortcut = "Enter";
         let send_label = format!("보내기 · {send_shortcut}");
         let attachment_scope = selected
             .map(|c| c.header.id.as_str())
@@ -1769,14 +1765,36 @@ impl Panes {
                 ui.small("저장·실행 요청 확인 중");
             }
         });
-        ui.add(
+        let editor_id=ui.make_persistent_id(("chat-input", &attachment_scope));
+        let ime_id=editor_id.with(("composition", &snapshot.workspace_id));
+        let mut composing=ui.data_mut(|data|data.get_temp::<bool>(ime_id).unwrap_or(false));
+        // Keep composition state across frames. IME commit and its Enter may
+        // arrive together; that Enter confirms Korean text rather than sending.
+        let mut ime_frame=composing;
+        ui.input(|input|for event in &input.events {
+            if let egui::Event::Ime(event)=event {
+                ime_frame=true;
+                composing=matches!(event,egui::ImeEvent::Enabled|egui::ImeEvent::Preedit(_));
+            }
+        });
+        let editor=ui.add(
             egui::TextEdit::multiline(&mut self.draft_message)
-                .id_salt(("chat-input", &attachment_scope))
+                .id(editor_id)
+                .return_key(egui::KeyboardShortcut::new(egui::Modifiers::SHIFT,egui::Key::Enter))
                 .frame(false)
                 .desired_rows(if dense_composer {1}else if self.reference_chrome || compact_composer {2}else{3})
                 .desired_width(f32::INFINITY)
-                .hint_text(format!("메시지를 입력하세요. {send_shortcut}로 보냅니다.")),
+                .hint_text("메시지를 입력하세요. Enter로 전송 · Shift+Enter로 줄바꿈"),
         );
+        // Focus reads and widget data share egui's context lock; read it before
+        // acquiring mutable widget data to avoid recursively taking that lock.
+        let editor_focused=editor.has_focus();
+        ui.data_mut(|data|data.insert_temp(ime_id,editor_focused&&composing));
+        // egui's consume_key ignores extra Shift/Alt; match the actual event
+        // exactly first so Shift+Enter only inserts a newline, including repeats.
+        let plain_enter=ui.input(|input|input.events.iter().any(|event|matches!(event,
+            egui::Event::Key{key:egui::Key::Enter,pressed:true,repeat:false,modifiers,..} if *modifiers==egui::Modifiers::NONE)));
+        let enter_send=editor_focused&&!ime_frame&&plain_enter&&ui.input_mut(|input|input.consume_key(egui::Modifiers::NONE,egui::Key::Enter));
         if let Some(items) = self.flow.attachments.get_mut(&attachment_scope) {
             let mut remove = None;
             egui::ScrollArea::vertical()
@@ -1818,7 +1836,9 @@ impl Panes {
                 }).inner
             } else { ui.add_enabled_ui(can_send, |ui| crate::theme::primary_button(ui, &send_label)).inner.clicked() }
         }).inner;
-        clicked || ui.input(|i| (i.modifiers.ctrl || i.modifiers.command) && i.key_pressed(egui::Key::Enter))
+        // Retain the existing Ctrl/Cmd alias without treating Shift+Enter or
+        // an IME confirmation as a second send path.
+        clicked || enter_send || (!ime_frame && ui.input(|i| !i.modifiers.shift && (i.modifiers.ctrl || i.modifiers.command) && i.key_pressed(egui::Key::Enter)))
         });
         let send = composer.inner;
         let actual_height = composer.response.rect.height();
@@ -2773,11 +2793,15 @@ fn message_ui(ui: &mut egui::Ui, id: &str, data: &Value, ts: &str) {
         };
         ui.horizontal(|ui| {
             if user_message {
-                ui.add_space((available - message_width - ui.spacing().item_spacing.x).max(0.0));
+                // add_space advances the cursor directly; it does not insert
+                // another item gap before the allocated message child.
+                ui.add_space((available - message_width).max(0.0));
             }
             ui.allocate_ui_with_layout(
                 egui::vec2(message_width, message_height),
-                egui::Layout::top_down(egui::Align::Min),
+                // Anchor the shrink-to-content user frame at the right edge;
+                // shifting a left-aligned fixed-width child leaves short text left.
+                egui::Layout::top_down(if user_message {egui::Align::Max}else{egui::Align::Min}),
                 |ui| {
                     egui::Frame::new()
                         .inner_margin(egui::Margin::symmetric(10, 8))
@@ -2820,7 +2844,7 @@ fn message_ui(ui: &mut egui::Ui, id: &str, data: &Value, ts: &str) {
                                             });
                                     }
                                     TranscriptPart::Text(body) => {
-                                        ui.add(egui::Label::new(body).wrap());
+                                        ui.add(egui::Label::new(body).wrap().halign(egui::Align::Min));
                                     }
                                     TranscriptPart::Thinking(body) => {
                                         egui::CollapsingHeader::new("추론 기록")
@@ -4080,12 +4104,8 @@ impl Panes {
 }
 
 #[cfg(test)]
-fn expected_send_button(ctx: &egui::Context) -> &'static str {
-    if ctx.os() == egui::os::OperatingSystem::Mac {
-        "보내기 · ⌘+Enter"
-    } else {
-        "보내기 · Ctrl+Enter"
-    }
+fn expected_send_button(_ctx: &egui::Context) -> &'static str {
+    "보내기 · Enter"
 }
 
 #[cfg(test)]
@@ -5825,8 +5845,8 @@ mod lifecycle_presentation_tests {
         };
         let (initial, initial_effects) = render(&mut panes, false);
         assert!(initial_effects.is_empty());
-        assert!(initial.shapes.iter().any(|s|matches!(&s.shape,egui::epaint::Shape::Text(t) if t.galley.text()=="보내기 · ⌘+Enter")));
-        assert!(initial.shapes.iter().any(|s|matches!(&s.shape,egui::epaint::Shape::Text(t) if t.galley.text()=="메시지를 입력하세요. ⌘+Enter로 보냅니다.")));
+        assert!(initial.shapes.iter().any(|s|matches!(&s.shape,egui::epaint::Shape::Text(t) if t.galley.text()=="보내기 · Enter")));
+        assert!(initial.shapes.iter().any(|s|matches!(&s.shape,egui::epaint::Shape::Text(t) if t.galley.text()=="메시지를 입력하세요. Enter로 전송 · Shift+Enter로 줄바꿈")));
         panes.draft_message = "Mac submitted draft".into();
         let (_, effects) = render(&mut panes, true);
         let (params, versions) = effects

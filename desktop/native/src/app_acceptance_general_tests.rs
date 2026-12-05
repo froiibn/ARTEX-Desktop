@@ -44,7 +44,7 @@ fn send_task(f:&mut Fixture,task:&str,message:&str) {
     }).expect("Actual task composer missing");
     f.frame(vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:true,modifiers:Default::default()}]);
     f.frame(vec![egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:false,modifiers:Default::default()},egui::Event::Text(message.into())]);
-    f.click_visible("보내기 · Ctrl+Enter");f.prepare("ui.chat");
+    f.click_visible("보내기 · Enter");f.prepare("ui.chat");
 }
 fn task_terminal(f:&mut Fixture,task:&str,state:&str) {
     f.until(|app| {

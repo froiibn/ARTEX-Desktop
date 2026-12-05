@@ -10,11 +10,11 @@ Windows graphics compatibility: v0.2.0 and later use DX12 GPUs with the built-in
 
 LLM connections, the default model, general settings, agents, tools/MCP and Skills are shared across projects in the same app profile. Bypass and analysis/conversation history remain project-specific. See the [upgrade guide](docs/download-and-run.md) and [shared settings guide](docs/shared-application-settings.md) for legacy-setting import and project-format boundaries (Korean).
 
-The current release is **v0.2.1**, with projects, analysis targets and the redesigned dark gray Rust-native UI. See the [changes and verification scope](docs/release-0.2.1.md). The earlier **339/339** result is the [fixed preview.6 acceptance record](docs/release-preview6.md), not a stability certification for the entire new structure.
+The current release is **v0.2.2**, with fixes for conversation-list spacing, right-aligned user messages, and Enter to send / Shift+Enter for a new line. See the [changes and verification scope](docs/release-0.2.2.md). The earlier **339/339** result is the [fixed preview.6 acceptance record](docs/release-preview6.md), not a stability certification for the entire new structure.
 
 Open **Analysis targets → target → Reports** to view and export checks, findings, remediation priorities and unverified items. Conversations are managed separately within the project. See the [new structure](docs/project-target-design-20261204.md), available in Korean.
 
-GitHub: [froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop). The project distributes **public Windows x64 builds**. The Windows `v0.2.1` build and its corresponding source are available through Releases without requiring login. Under the [handling policy](docs/license-policy.md), the original README's separate use restrictions are not adopted as additional license conditions for this derivative project. The repository was made public on 2026-10-15. The GitHub repository containing earlier development history and `preview.1` has been removed; the cleaned source and verified Windows builds are provided on GitHub. See [repository history](docs/repository-history.md). The original ARTEX author is **Autumn-27**. See [original author, source, and modifications](ARTEX_NOTICE.en.md).
+GitHub: [froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop). The project distributes **public Windows x64 builds**. The Windows `v0.2.2` build and its corresponding source are available through Releases without requiring login. Under the [handling policy](docs/license-policy.md), the original README's separate use restrictions are not adopted as additional license conditions for this derivative project. The repository was made public on 2026-10-15. The GitHub repository containing earlier development history and `preview.1` has been removed; the cleaned source and verified Windows builds are provided on GitHub. See [repository history](docs/repository-history.md). The original ARTEX author is **Autumn-27**. See [original author, source, and modifications](ARTEX_NOTICE.en.md).
 
 The current development target is a native desktop application running in a single Rust process. The native UI, object models and SQLite storage, and LLM and tool execution services run within the same application. Basic UI operation does not require Go, Node/npm, WebView, or a PostgreSQL server. Individual external tools such as Python and Nmap are required separately when their corresponding features are used.
 
@@ -59,7 +59,7 @@ The previous Tauri/React application and separate engine client have been remove
 
 ## Download a build
 
-Download `ARTEX-Desktop-v0.2.1-windows-x64.zip` from the Assets section of the [Windows x64 v0.2.1](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.1). Extract the entire archive and run `ARTEX-Windows-x64/ARTEX.exe`. The basic application runs without source build tools. The same release also provides its corresponding source ZIP and `SHA256SUMS.txt`.
+Download `ARTEX-Desktop-v0.2.2-windows-x64.zip` from the Assets section of the [Windows x64 v0.2.2](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.2). Extract the entire archive and run `ARTEX-Windows-x64/ARTEX.exe`. The basic application runs without source build tools. The same release also provides its corresponding source ZIP and `SHA256SUMS.txt`.
 
 This is an unsigned Windows build without an installer or automatic updates. macOS and Linux executables are not yet provided. See the [first-run guide](docs/download-and-run.md) (Korean).
 

@@ -3,6 +3,96 @@
 use super::transport::{Probe, factory};
 use super::*;
 
+#[test]
+fn chat_revision_reference_list_paints_to_main_pane_without_an_unpainted_gap() {
+    println!("CHAT_BOUNDARY opening isolated project");
+    let mut f = Fixture::configured_seeded(
+        |_| ServiceConfig::default(),
+        |path| {
+            drop(artex_store::Store::create_project(path, "Chat boundary fixture").unwrap());
+        },
+    );
+    println!("CHAT_BOUNDARY isolated project ready");
+    for address in [
+        "first-long-approved-security-target.example.com",
+        "second-long-approved-security-target.example.com",
+        "third-long-approved-security-target.example.com",
+    ] {
+        f.app
+            .project_command(artex_core::project::Mutation::AddTarget {
+                address: address.into(),
+                name: address.into(),
+            });
+        f.until(|app| app.pending.is_empty());
+    }
+    let targets = f
+        .app
+        .handle
+        .view()
+        .unwrap()
+        .generation
+        .records("analysis_targets")
+        .iter()
+        .map(|r| r.header.id.clone())
+        .collect();
+    f.app
+        .project_command(artex_core::project::Mutation::CreateConversation {
+            title: "CHAT_BOUNDARY_FIXTURE".into(),
+            agent_key: "auto".into(),
+            profile_id: None,
+            target_ids: targets,
+        });
+    f.until(|app| app.pending.is_empty());
+    let id = f
+        .app
+        .handle
+        .view()
+        .unwrap()
+        .generation
+        .records("conversations")[0]
+        .header
+        .id
+        .clone();
+    select(&mut f, Section::Chat, Some(&id));
+    f.app.drawer.open = false;
+    for width in [1200.0, 1440.0, 1920.0] {
+        f.screen_size = egui::vec2(width, 900.0);
+        for _ in 0..5 {
+            let out = f.frame(vec![]);
+            let panel = egui::containers::panel::PanelState::load(
+                &f.ctx,
+                egui::Id::new("reference_section_objects"),
+            )
+            .unwrap()
+            .rect;
+            let painted = out
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Rect(r)
+                        if r.fill == crate::theme::palette(true).panel
+                            && r.rect.height() > 400.0
+                            && (r.rect.left() - panel.left()).abs() < 1.0 =>
+                    {
+                        Some(r.rect)
+                    }
+                    _ => None,
+                })
+                .max_by(|a, b| a.left().total_cmp(&b.left()))
+                .expect("Actual list panel must paint");
+            assert!(
+                (painted.right() - panel.right()).abs() < 1.0,
+                "List reserved more space than it painted at {width}: painted={painted:?}, reserved={panel:?}"
+            );
+            assert!(
+                panel.width() <= 340.5,
+                "List escaped its configured width: {panel:?}"
+            );
+        }
+    }
+    f.shutdown();
+}
+
 fn settled(f: &mut Fixture) {
     f.until(|app| app.pending.is_empty());
     assert!(f.app.error.is_none(), "{:?}", f.app.error);
@@ -142,9 +232,80 @@ fn overview_routes_to_target_conversation_and_report_without_writes_on_paint() {
         }).unwrap();
         assert!(footer.1.contains_rect(footer.0)&&footer.0.top()>size.y-150.0,"Chat must keep common settings visible after all screens at {size:?}: {footer:?}");
     }
-    f.type_composer_and_send(
-        &conversation,
-        "공개 페이지와 보안 헤더를 가볍게 점검하려고 합니다. 검사 범위를 먼저 정리해 주세요.",
+    // Exercise real editor focus and keyboard events through typed project
+    // Prepare, the local provider, SQLite history and subsequent report/reopen.
+    let out = f.frame(vec![]);
+    let pos = out
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Text(t)
+                if t.galley.text().starts_with("메시지를 입력하세요.")
+                    && s.clip_rect.contains_rect(t.visual_bounding_rect()) =>
+            {
+                Some(t.visual_bounding_rect().center())
+            }
+            _ => None,
+        })
+        .unwrap();
+    f.frame(vec![
+        egui::Event::PointerMoved(pos),
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        },
+    ]);
+    f.frame(vec![
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: Default::default(),
+        },
+        egui::Event::Text("공개 페이지와 보안 헤더를 가볍게 점검하려고 합니다.".into()),
+    ]);
+    let enter = |pressed, shift| egui::Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: egui::Modifiers {
+            shift,
+            ..Default::default()
+        },
+    };
+    f.frame(vec![enter(true, true)]);
+    assert!(
+        !f.app.pending.values().any(|p|matches!(p,Purpose::ProjectPrepare{action:artex_core::project::Mutation::SendMessage{..},..})),
+        "Shift+Enter must not prepare a model request"
+    );
+    f.frame(vec![
+        enter(false, false),
+        egui::Event::Text("검사 범위를 먼저 정리해 주세요.".into()),
+    ]);
+    let message =
+        "공개 페이지와 보안 헤더를 가볍게 점검하려고 합니다.\n검사 범위를 먼저 정리해 주세요.";
+    assert_eq!(f.app.panes.draft_message, message);
+    f.frame(vec![enter(true, false)]);
+    let (action, pinned, scope) = f
+        .app
+        .pending
+        .values()
+        .find_map(|p| match p {
+            Purpose::ProjectPrepare {
+                action,
+                pinned,
+                scope,
+                ..
+            } => Some((action, pinned, scope)),
+            _ => None,
+        })
+        .expect("Enter must submit the existing project Prepare");
+    assert_eq!(&pinned.workspace.scope, scope);
+    assert!(
+        matches!(action,artex_core::project::Mutation::SendMessage{conversation_id,message:sent,..}if conversation_id==&conversation&&sent==message)
     );
     f.until(|app| {
         app.handle
@@ -157,6 +318,19 @@ fn overview_routes_to_target_conversation_and_report_without_writes_on_paint() {
             && app.pending.is_empty()
     });
     f.assert_main_visible(&conversation, "이 화면은 격리된 UI 검증입니다.");
+    assert_eq!(
+        provider.requests().len(),
+        1,
+        "Only Enter sends; Shift+Enter must stay local"
+    );
+    let saved_user=f.app.handle.view().unwrap().generation.records("conversation_activities")
+        .into_iter().find(|r|r.data["conversation_id"]==conversation&&r.data["kind"]=="user")
+        .expect("Actual durable user message").clone();
+    // The storage contract wraps the display text and expanded references in
+    // JSON inside a Body; verify the exact multiline text within that envelope.
+    let user_body:Value=serde_json::from_str(saved_user.data["detail"]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(user_body["display_text"],message);
+    assert_eq!(user_body["text"],message);
     // Populate the comparison screen through the same real widgets as users.
     for (address, name) in [("api.example.com", "API 예시"), ("192.0.2.10", "테스트 IP")] {
         select(&mut f, Section::Targets, None);
@@ -219,6 +393,7 @@ fn overview_routes_to_target_conversation_and_report_without_writes_on_paint() {
         report.data["markdown"]["text"].as_str().unwrap()
     );
     f.reopen_same_workspace();
+    assert_eq!(f.app.handle.view().unwrap().generation.get("conversation_activities",&saved_user.header.id),Some(&saved_user));
     assert_eq!(
         f.app
             .handle

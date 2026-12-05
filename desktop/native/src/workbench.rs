@@ -651,25 +651,24 @@ fn list_presentation_name(
 fn object_list_button(ui: &mut egui::Ui, selected: bool, label: &str) -> egui::Response {
     let width = ui.available_width();
     if let Some((title, clock)) = label.split_once('\n') {
-        // Truncate the title independently: egui's whole-label Truncate mode
+        // Truncate each line independently: egui's whole-label Truncate mode
         // has max_rows=1 and would discard the distinguishing time line.
-        let title_galley = egui::WidgetText::from(title).into_galley(
-            ui,
-            Some(egui::TextWrapMode::Truncate),
-            (width - 2.0 * ui.spacing().button_padding.x).max(1.0),
-            egui::TextStyle::Button,
-        );
-        let title = title_galley
-            .rows
-            .first()
-            .map(|row| {
-                row.row
-                    .glyphs
-                    .iter()
-                    .map(|glyph| glyph.chr)
-                    .collect::<String>()
-            })
-            .unwrap_or_default();
+        let truncate_line = |line: &str| {
+            let galley = egui::WidgetText::from(line).into_galley(
+                ui,
+                Some(egui::TextWrapMode::Truncate),
+                (width - 2.0 * ui.spacing().button_padding.x).max(1.0),
+                egui::TextStyle::Button,
+            );
+            galley.rows.first().map(|row| {
+                row.row.glyphs.iter().map(|glyph| glyph.chr).collect::<String>()
+            }).unwrap_or_default()
+        };
+        let title = truncate_line(title);
+        // The second line includes every linked target. Extend mode preserves
+        // both lines, but either unbounded line can enlarge the whole SidePanel
+        // beyond its painted frame and leave a blank strip before the transcript.
+        let clock = truncate_line(clock);
         ui.add(
             egui::Button::selectable(selected, format!("{title}\n{clock}"))
                 .wrap_mode(egui::TextWrapMode::Extend)
@@ -727,7 +726,7 @@ fn object_list_row(
                 .inner
                 .on_hover_text(format!(
                     "{}\n{}",
-                    presentation_name(snapshot, section, record),
+                    if label.contains('\n') {label.to_owned()} else {presentation_name(snapshot, section, record)},
                     record.header.id
                 ));
             if has_actions {

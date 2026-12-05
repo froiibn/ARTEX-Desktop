@@ -195,7 +195,7 @@ impl Fixture {
         }).expect("Actual Chat editor hint must be visible");
         self.frame(vec![egui::Event::PointerMoved(pos),egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:true,modifiers:Default::default()}]);
         self.frame(vec![egui::Event::PointerButton{pos,button:egui::PointerButton::Primary,pressed:false,modifiers:Default::default()},egui::Event::Text(text.into())]);
-        self.click_visible(if self.app.reference_shell(){"↑"}else{"보내기 · Ctrl+Enter"});
+        self.click_visible(if self.app.reference_shell(){"↑"}else{"보내기 · Enter"});
         if self.app.handle.view().is_some_and(|v|v.workspace.project_model_version==artex_core::project::MODEL_VERSION) {
             let (action,pinned,scope)=self.app.pending.values().find_map(|p|match p {Purpose::ProjectPrepare{action,pinned,scope,..}=>Some((action,pinned,scope)),_=>None}).expect("Project composer must submit typed Prepare");
             assert_eq!(&pinned.workspace.scope,scope);

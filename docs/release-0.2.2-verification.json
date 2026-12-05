@@ -1,0 +1,61 @@
+{
+  "format_version": 1,
+  "version": "0.2.2",
+  "date_kst": "2026-12-05",
+  "source_base_commit": "67b60f79179475c05c77d80c689071d6177c2858",
+  "passed": true,
+  "native_verification_id": "f16c298295e549359661f75a783d316c",
+  "native_verification_sha256": "1e0334e5577cb4d8a12661643528f203e91c37cc2c848cc724e6bd47208d84c1",
+  "verified_source_input_count": 286,
+  "source_input_manifest_sha256": "48d28dedb6dcad2c91cf809eff1520be6c79e16b7198fa034e817f897e5bdf3c",
+  "suites": {
+    "native-core": {
+      "passed": 45,
+      "failed": 0,
+      "ignored": 0
+    },
+    "native-host": {
+      "passed": 82,
+      "failed": 0,
+      "ignored": 0
+    },
+    "native-ui": {
+      "passed": 308,
+      "failed": 0,
+      "ignored": 2
+    },
+    "shared-regression": {
+      "passed": 504,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "parallel_test_threads": 2,
+  "separate_explicit_environment_tests": {
+    "passed": 2,
+    "failed": 0,
+    "cases": [
+      "loopback notification test/retry/read-only reopen",
+      "real DX12 GPU rejection and OS WARP fallback"
+    ],
+    "log_sha256": "221a497c6b9d7cb836b7378cba6d90c21b4d60a06dd3b00924e32a612e35e5ea"
+  },
+  "release_script_tests": {
+    "passed": 16,
+    "log_sha256": "1c5c71595589ebf68dcfc9a551ad409b182277935c18d6f3ef1a20d7b7da4a3b"
+  },
+  "actual_window": {
+    "orderly_shutdown": true,
+    "exit_code": 0,
+    "rendered_section_count": 24,
+    "second_launch_handoff_verified": true,
+    "executable_and_window_icons_verified": true,
+    "auto_and_software_home_and_project_verified": true
+  },
+  "distribution_proof": "Pre-package source verification. package.ps1 and create-release.py require additional passing evidence and bind the final clean commit, optimized executable, source archive, notices and checksums in BUILD-INFO.json.",
+  "limits": [
+    "Windows x64 GNU isolated fixtures and this host GPU/WARP only",
+    "No physical macOS/Arch, every VM, commercial model or arbitrary external-tool qualification",
+    "Suite counts describe executions; shared host tests also occur in the native-host suite."
+  ]
+}

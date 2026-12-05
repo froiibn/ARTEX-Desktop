@@ -1,0 +1,94 @@
+{
+  "format_version": 1,
+  "date_kst": "2026-12-05",
+  "source_base_commit": "67b60f79179475c05c77d80c689071d6177c2858",
+  "source_worktree_dirty": true,
+  "passed": true,
+  "classification": "explicit UI change and related regression",
+  "unique_named_tests_passed": 82,
+  "suites": [
+    {
+      "suite": "panes",
+      "passed": 62,
+      "failed": 0,
+      "log_sha256": "de5a9bccf84c94a895e8917ee5aeed41382f4581f15a275b9826554bcb0f40ad"
+    },
+    {
+      "suite": "workbench",
+      "passed": 18,
+      "failed": 0,
+      "log_sha256": "fcffa0992722c99c3bf723d26159a322c7f7ed5881942ff8abb4d5221237d54b"
+    },
+    {
+      "suite": "native-chat-e2e-retest",
+      "passed": 2,
+      "failed": 0,
+      "log_sha256": "d276ed1ca1e0a9cc437924c30fc9ad886411af224e32bc78ee8ac96e8b809399"
+    }
+  ],
+  "source_inputs_changed": [
+    {
+      "path": "desktop/native/src/app_acceptance_general_tests.rs",
+      "sha256": "7b34ce1cdc37434d5c0705968b158921dea496464a8ff7afe1f46c7b93454846"
+    },
+    {
+      "path": "desktop/native/src/app_acceptance_tools_tests.rs",
+      "sha256": "dc06e221a7d4efc8c6da7637a7fc2bcef2e38371bbe13dacc7a3cbf198c67bd1"
+    },
+    {
+      "path": "desktop/native/src/app_dark_gray_ui_tests.rs",
+      "sha256": "b11d6a55ac0ee8013fb0f679e8d9f87594ca6cff63ff7b902624289883200c74"
+    },
+    {
+      "path": "desktop/native/src/app_workflow_e2e_tests.rs",
+      "sha256": "be6f80c6c8ac096b52db46b9f1e999b6b53d2b98ba71da1e434b9077c3120cf2"
+    },
+    {
+      "path": "desktop/native/src/chat_column_tests.rs",
+      "sha256": "5ef2af0b33d8acb26284bda6a22fe7977f8c082d1966e07429d36a8b4bbebdc0"
+    },
+    {
+      "path": "desktop/native/src/panes.rs",
+      "sha256": "4c60a6e5decff61ac92196eef81c4383f6bdd641ead8b1963f03d55647588ee8"
+    },
+    {
+      "path": "desktop/native/src/workbench.rs",
+      "sha256": "aacd973ae8a1822670a885fb23a29c34b40f184d89b9f707c0f3c7c67a4c7e73"
+    }
+  ],
+  "other_frozen_source_inputs_unchanged": 279,
+  "actual_windows": [
+    {
+      "case": "wide",
+      "passed": true,
+      "exit_code": 0,
+      "orderly_shutdown": true,
+      "rendered_section_count": 24,
+      "capture_sha256": "544900f5819455d120426830c3ab39ff088e57bbbf66ec8d4e6c2d971b2af339"
+    },
+    {
+      "case": "narrow",
+      "passed": true,
+      "exit_code": 0,
+      "orderly_shutdown": true,
+      "rendered_section_count": 24,
+      "capture_sha256": "9875fa1764b94f4dc9e19846449fbff2b0e1a82582472beed4139bbcf6022c2e"
+    }
+  ],
+  "local_build": {
+    "version": "0.2.1",
+    "path": "desktop/dist/ARTEX-Windows/ARTEX.exe",
+    "sha256": "791bd8e9c1a2cde2c216cf088a0abf1c30ad8a22588a3f8d32ef8b6d836f617b",
+    "build_info_sha256": "1773c6f3a872ea0186f2a65bed9c814685fd706dcee2cf6105f46576636e4c84",
+    "distribution_ready": false
+  },
+  "preserved_failure_logs": [
+    "chat-revision-before.log",
+    "chat-revision-phase1.log",
+    "chat-revision-phase2.log",
+    "chat-revision-phase3.log",
+    "native-chat-e2e.log"
+  ],
+  "scope": "Windows native UI, egui keyboard/IME events and isolated local provider; no physical macOS/Arch, commercial provider or full original-feature parity claim",
+  "published_release_modified": false
+}
