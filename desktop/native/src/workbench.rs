@@ -1483,8 +1483,14 @@ fn display_state(state: &str) -> &str {
 }
 
 fn navigation_button(ui: &mut egui::Ui, section: Section, active: bool) -> egui::Response {
+    navigation_entry(ui, section.label(), section_icon(section), active)
+}
+/// One row of the left menu. Sections use `navigation_button`; an entry that
+/// opens a view inside a section (the per-target report) passes its own label
+/// and icon and looks the same.
+fn navigation_entry(ui: &mut egui::Ui, label: &str, icon: Icon, active: bool) -> egui::Response {
     let response = ui.add(
-        egui::Button::selectable(active, format!("      {}", section.label()))
+        egui::Button::selectable(active, format!("      {label}"))
             .truncate()
             .stroke(egui::Stroke::NONE)
             .corner_radius(8)
@@ -1499,7 +1505,7 @@ fn navigation_button(ui: &mut egui::Ui, section: Section, active: bool) -> egui:
     } else {
         theme::muted(ui)
     };
-    theme::paint_icon(ui.painter(), rect, section_icon(section), color);
+    theme::paint_icon(ui.painter(), rect, icon, color);
     response
 }
 
@@ -1606,8 +1612,9 @@ impl NativeApp {
             ctx,
             crate::window_chrome::Platform::current(),
             |ui| {
+                // The four application menus without a container, so the
+                // caller decides how they are hosted (bar or ☰ popup).
                 let mut application_menus = |ui: &mut egui::Ui| {
-                egui::MenuBar::new().ui(ui, |ui| {
                     ui.menu_button("파일", |ui| {
                         if ui
                             .add_enabled(
@@ -1772,10 +1779,17 @@ impl NativeApp {
                             ui.close();
                         }
                     });
-                });
                 };
-                if reference { ui.menu_button("☰", |ui| application_menus(ui)); }
-                else { application_menus(ui); }
+                if reference {
+                    // Directly inside the ☰ popup the four menus are its
+                    // submenu entries. Wrapped in a MenuBar they were
+                    // independent popups, and the click that opened one also
+                    // closed the ☰ popup that owned it, so no entry of any
+                    // menu could be reached with the pointer.
+                    ui.menu_button("☰", |ui| application_menus(ui));
+                } else {
+                    egui::MenuBar::new().ui(ui, |ui| application_menus(ui));
+                }
                 drop(application_menus);
                 if reference {
                     ui.small(if self.project_home || self.section == Section::Overview { "프로젝트" } else { self.section.label() });

@@ -301,9 +301,14 @@ impl NativeApp {
                                     if ui
                                         .add_enabled(
                                             !busy && item.unavailable.is_none(),
+                                            // The row shows the bare name: the
+                                            // list is headed "최근 프로젝트" and
+                                            // holds nothing else, so a per-row
+                                            // project glyph added no information
+                                            // (user decision, 2026-12-08).
                                             egui::Button::selectable(
                                                 active,
-                                                format!("▱  {}", item.name),
+                                                item.name.as_str(),
                                             )
                                             .truncate()
                                             .min_size(egui::vec2(ui.available_width(), 42.0)),
@@ -366,10 +371,27 @@ impl NativeApp {
                                 Section::Findings,
                                 Section::Approvals,
                             ];
+                            // The per-target report is a tab of the 분석 대상
+                            // screen and had no entry of its own, so it was
+                            // hard to find. While that tab is shown the
+                            // report entry is the selected one, not 분석 대상.
+                            let report_view = self.section == Section::Targets
+                                && self.project.report_tab_open();
                             for section in primary {
-                                if navigation_button(ui, section, self.section == section).clicked()
-                                {
+                                let active = self.section == section
+                                    && !(section == Section::Targets && report_view);
+                                if navigation_button(ui, section, active).clicked() {
+                                    if section == Section::Targets {
+                                        self.project.leave_report_tab();
+                                    }
                                     self.navigate(section);
+                                }
+                                if section == Section::Findings
+                                    && navigation_entry(ui, "종합 보고서", Icon::Files, report_view)
+                                        .on_hover_text("분석 대상별 종합 보고서")
+                                        .clicked()
+                                {
+                                    self.open_target_report();
                                 }
                             }
                             ui.add_space(16.0);
@@ -400,6 +422,36 @@ impl NativeApp {
                         }
                     });
             });
+    }
+    /// Opens the 분석 대상 screen on its 종합 보고서 tab. The report belongs to
+    /// one target: the selected target is kept, otherwise the target of the
+    /// most recently published report, otherwise the first listed target.
+    /// With no target at all the screen shows its add-target form. Selection
+    /// and tab are view state; nothing is written.
+    pub(crate) fn open_target_report(&mut self) {
+        if let Some(view) = self.handle.view() {
+            let snapshot = &view.generation.snapshot;
+            let selected = self
+                .selected
+                .get(&Section::Targets)
+                .cloned()
+                .flatten()
+                .filter(|id| snapshot.get("analysis_targets", id).is_some());
+            let target = selected
+                .or_else(|| {
+                    crate::project_ui::latest_published_report_target(snapshot).map(str::to_owned)
+                })
+                .or_else(|| {
+                    records(snapshot, Section::Targets, "")
+                        .first()
+                        .map(|record| record.header.id.clone())
+                });
+            if let Some(id) = target {
+                self.selected.insert(Section::Targets, Some(id));
+            }
+        }
+        self.project.open_report_tab();
+        self.navigate(Section::Targets);
     }
     pub(crate) fn draw_reference_status(&mut self, ctx: &egui::Context) {
         let status = self.handle.status();

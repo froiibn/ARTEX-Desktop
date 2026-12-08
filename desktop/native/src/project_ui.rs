@@ -21,6 +21,13 @@ mod report;
 pub(crate) struct ProjectUi {
     overview_query: String,
     overview_checks: BTreeSet<String>,
+    /// Rows each overview card shows beyond its preview after "더보기".
+    /// View state only: it is not stored and selects no record.
+    overview_target_extra: usize,
+    overview_recent_extra: usize,
+    /// Height the taller of the two side-by-side overview cards needed in the
+    /// last frame. Both cards are stretched to it so they end on one line.
+    overview_card_height: f32,
     address: String,
     name: String,
     tab: usize,
@@ -58,6 +65,20 @@ impl ScopeDraft {
             expected: crate::model::expected(target),
         }
     }
+}
+/// Stored index of the target page's 종합 보고서 tab (see the tab list in
+/// `ProjectUi::targets`, whose indices stay stable).
+const REPORT_TAB: usize = 2;
+/// Target of the most recently published report, when one is published and
+/// its target still exists. The left menu and the overview counter open this
+/// target's report; a draft or failed report is not a destination.
+pub(crate) fn latest_published_report_target(s: &Snapshot) -> Option<&str> {
+    s.records("target_reports")
+        .into_iter()
+        .filter(|r| r.data["state"] == "published")
+        .max_by_key(|r| r.header.commit_seq.parse::<u64>().unwrap_or(0))
+        .and_then(|r| r.data["target_id"].as_str())
+        .filter(|id| s.get("analysis_targets", id).is_some())
 }
 fn target_of<'a>(s: &'a Snapshot, run: &Record) -> Option<&'a Record> {
     s.records("analysis_task_contexts").into_iter().find(|c| {
@@ -304,7 +325,12 @@ impl ProjectUi {
             }
         });
     }
-    pub(crate) fn open_report_tab(&mut self) { self.tab=2; }
+    pub(crate) fn open_report_tab(&mut self) { self.tab=REPORT_TAB; }
+    /// True while the target page shows its 종합 보고서 tab.
+    pub(crate) fn report_tab_open(&self) -> bool { self.tab==REPORT_TAB }
+    /// Leaves the report tab for the target summary. Any other tab is kept,
+    /// so only the menu's 분석 대상 entry after 종합 보고서 changes the tab.
+    pub(crate) fn leave_report_tab(&mut self) { if self.tab==REPORT_TAB { self.tab=0; } }
     fn target_tab(&mut self,ui:&mut egui::Ui,s:&Snapshot,t:&Record,effects:&mut Vec<Effect>) {
         let id=&t.header.id;
         match self.tab {

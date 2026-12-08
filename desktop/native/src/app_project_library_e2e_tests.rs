@@ -101,14 +101,57 @@ fn project_library_ux_empty_home_creates_by_name_and_current_selection_does_not_
     // An open project's overview keeps the section list (2026-12-08), so the
     // sidebar project list is reached through the library. Its row for the
     // open project must still return without reopening.
-    assert!(!Fixture::texts(&scene).iter().any(|s| s == "▱  첫 서비스 / sample"),
+    // The row is the bare project name (its glyph was removed 2026-12-08) and
+    // other widgets show that name too, so it is identified by its place:
+    // inside the sidebar, under the "최근 프로젝트" caption.
+    fn recent_row(out: &egui::FullOutput, name: &str) -> Option<egui::Pos2> {
+        let texts = |label: &str| {
+            out.shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text)
+                        if text.galley.text() == label
+                            && clipped.clip_rect.contains_rect(text.visual_bounding_rect()) =>
+                    {
+                        Some(text.visual_bounding_rect())
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let caption = texts("최근 프로젝트").into_iter().next()?;
+        texts(name)
+            .into_iter()
+            .find(|row| row.right() < crate::theme::REFERENCE_SIDEBAR && row.top() > caption.bottom())
+            .map(|row| row.center())
+    }
+    assert!(recent_row(&scene, "첫 서비스 / sample").is_none(),
         "The overview of an open project must keep the section list");
     assert!(Fixture::texts(&scene).iter().any(|s| s.trim() == Section::Targets.label()),
         "The overview of an open project must keep the section list");
     f.click_visible("⋯");
     f.click_visible("모든 프로젝트");
     assert!(f.app.project_home);
-    f.click_visible("▱  첫 서비스 / sample");
+    let library = f.frame(vec![]);
+    assert!(!Fixture::texts(&library).iter().any(|s| s.contains('▱')),
+        "Recent-project rows must not carry the project glyph");
+    let pos = recent_row(&library, "첫 서비스 / sample")
+        .expect("The library sidebar must list the open project by its bare name");
+    f.frame(vec![
+        egui::Event::PointerMoved(pos),
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        },
+    ]);
+    f.frame(vec![egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Default::default(),
+    }]);
     assert_eq!(f.app.handle.scope().unwrap(), scope);
     assert!(!f.app.project_home);
     f.click_visible("⋯");

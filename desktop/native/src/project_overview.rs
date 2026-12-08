@@ -48,6 +48,61 @@ fn target_state(s: &Snapshot, target: &Record, epoch: &str) -> (&'static str, Ba
     };
     (name, tone, run.header.updated_at.clone())
 }
+/// Rows an overview card shows before "더보기". The conversation card has no
+/// search box or column header, so it previews more rows to reach about the
+/// height of the target card. Presentation only: no record is dropped, the
+/// rest is one click away and both full lists stay in their own sections.
+const TARGET_PREVIEW_ROWS: usize = 5;
+const RECENT_PREVIEW_ROWS: usize = 7;
+/// Rows one "더보기" click reveals.
+const MORE_ROWS: usize = 10;
+/// Label of the overview counter that links to the latest published report.
+const REPORT_COUNTER: &str = "보고서";
+/// Height floor of the two cards, as before they were balanced.
+const CARD_MIN_HEIGHT: f32 = 300.0;
+
+/// How many of `total` rows a card draws once `extra` rows were revealed.
+fn shown_rows(total: usize, preview: usize, extra: usize) -> usize {
+    total.min(preview.saturating_add(extra))
+}
+/// Row under a previewed list: "더보기" while older rows remain hidden and
+/// "접기" once more than the preview is shown. Draws nothing when the list
+/// fits the preview, and changes `extra` only on a click.
+fn more_row(ui: &mut egui::Ui, total: usize, preview: usize, extra: &mut usize) {
+    if total <= preview {
+        return;
+    }
+    let shown = shown_rows(total, preview, *extra);
+    ui.horizontal(|ui| {
+        if shown < total
+            && theme::secondary_button(ui, &format!("더보기 · {}개", total - shown))
+                .on_hover_text("이전 항목을 더 표시합니다.")
+                .clicked()
+        {
+            *extra = extra.saturating_add(MORE_ROWS);
+        }
+        if shown > preview
+            && ui
+                .small_button("접기")
+                .on_hover_text("최근 항목만 표시합니다.")
+                .clicked()
+        {
+            *extra = 0;
+        }
+    });
+}
+/// Reports the height the card's own content needed, then stretches the card
+/// to `shared` and never below the earlier floor. The reported height excludes
+/// the stretch, so both cards shrink again when the taller one gets shorter.
+fn finish_card(ui: &mut egui::Ui, shared: f32) -> f32 {
+    let content = ui.min_rect();
+    let height = content.height().max(shared).max(CARD_MIN_HEIGHT);
+    ui.expand_to_include_rect(egui::Rect::from_min_size(
+        content.min,
+        egui::vec2(content.width(), height),
+    ));
+    content.height()
+}
 pub(super) fn cells(
     ui: &mut egui::Ui,
     widths: &[f32],
@@ -128,7 +183,7 @@ impl ProjectUi {
                 Icon::Findings,
             ),
             (
-                "보고서",
+                REPORT_COUNTER,
                 s.records("target_reports")
                     .into_iter()
                     .filter(|r| r.data["state"] == "published")
@@ -136,13 +191,51 @@ impl ProjectUi {
                 Icon::Files,
             ),
         ];
+        // The report counter opens the most recently published report: the
+        // report is a tab of its target and had no entry from this page.
+        // Without a published report there is nothing to open and the
+        // counter stays plain text like the other three.
+        let report_target = super::latest_published_report_target(s).map(str::to_owned);
         ui.columns(4, |columns| {
             for (column, (label, count, icon)) in columns.iter_mut().zip(metrics) {
-                column.horizontal(|ui| {
+                // Reserved first so the hover fill is painted under the text.
+                let hover_fill = column.painter().add(egui::Shape::Noop);
+                let row = column.horizontal(|ui| {
                     theme::icon(ui, icon, 22.0);
                     ui.label(RichText::new(label).color(theme::muted(ui)));
                     ui.label(crate::theme::strong_text(ui, count.to_string(), crate::theme::TEXT_STAT));
                 });
+                let Some(target) = report_target.as_ref().filter(|_| label == REPORT_COUNTER) else {
+                    continue;
+                };
+                // A widget of its own, registered after the row: re-sensing
+                // the row's response would stay underneath its labels, which
+                // take the click for text selection.
+                let response = column
+                    .interact(
+                        row.response.rect,
+                        column.id().with("report-counter-link"),
+                        egui::Sense::click(),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("최근에 발행한 종합 보고서 열기");
+                if response.hovered() {
+                    column.painter().set(
+                        hover_fill,
+                        egui::Shape::rect_filled(
+                            response.rect.expand2(egui::vec2(8.0, 4.0)),
+                            8.0,
+                            column.visuals().widgets.hovered.weak_bg_fill,
+                        ),
+                    );
+                }
+                if response.clicked() {
+                    self.open_report_tab();
+                    effects.push(Effect::Select {
+                        section: Section::Targets,
+                        id: target.clone(),
+                    });
+                }
             }
         });
         ui.add_space(20.0);
@@ -151,42 +244,56 @@ impl ProjectUi {
             // The reference uses a 62/38 split, not two equal dashboard cards.
             let left = (width - ui.spacing().item_spacing.x) * 0.62;
             let right = width - ui.spacing().item_spacing.x - left;
+            // Side by side the two cards end on one line. egui lays a card
+            // out before it knows its neighbour's height, so each card
+            // reports what its content needed and the taller value applies
+            // from the next frame, which is requested here.
+            let shared = self.overview_card_height;
+            let mut needed = [0.0_f32; 2];
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(
                     egui::vec2(left, 0.0),
                     Layout::top_down(Align::Min),
-                    |ui| self.overview_target_table(ui, s, epoch, effects),
+                    |ui| needed[0] = self.overview_target_table(ui, s, epoch, shared, effects),
                 );
                 ui.allocate_ui_with_layout(
                     egui::vec2(right, 0.0),
                     Layout::top_down(Align::Min),
-                    |ui| Self::overview_recent(ui, s, effects),
+                    |ui| needed[1] = self.overview_recent(ui, s, shared, effects),
                 );
             });
+            let tallest = needed[0].max(needed[1]);
+            if (tallest - shared).abs() > 0.5 {
+                self.overview_card_height = tallest;
+                ui.ctx().request_repaint();
+            }
         } else {
-            self.overview_target_table(ui, s, epoch, effects);
+            // Stacked cards keep their own heights.
+            self.overview_card_height = 0.0;
+            self.overview_target_table(ui, s, epoch, 0.0, effects);
             ui.add_space(16.0);
-            Self::overview_recent(ui, s, effects);
+            self.overview_recent(ui, s, 0.0, effects);
         }
         ui.add_space(16.0);
         Self::overview_execution(ui, s, epoch, self.read_only || self.pending, effects);
     }
+    /// Returns the height the card content needed; see `finish_card`.
     fn overview_target_table(
         &mut self,
         ui: &mut egui::Ui,
         s: &Snapshot,
         epoch: &str,
+        shared_height: f32,
         effects: &mut Vec<Effect>,
-    ) {
+    ) -> f32 {
         let width = ui.available_width();
         theme::surface_frame(ui.style()).show(ui, |ui| {
             ui.set_width((width - 34.0).max(1.0));
-            ui.set_min_height(300.0);
             theme::panel_header(ui, "분석 대상", Icon::Target, |_| {});
             theme::outlined_input(ui, &mut self.overview_query, "대상 검색 (도메인 또는 IP)");
             ui.add_space(8.0);
             let query = self.overview_query.to_lowercase();
-            let targets = s
+            let mut targets = s
                 .records("analysis_targets")
                 .into_iter()
                 .filter(|t| {
@@ -197,6 +304,20 @@ impl ProjectUi {
                             .contains(&query)
                 })
                 .collect::<Vec<_>>();
+            // Same order as the 분석 대상 list (`model::records`): most
+            // recently updated first, so the rows behind "더보기" are the
+            // older ones. The snapshot itself iterates in random-ID order.
+            targets.sort_by(|a, b| {
+                b.header
+                    .updated_at
+                    .cmp(&a.header.updated_at)
+                    .then(a.header.id.cmp(&b.header.id))
+            });
+            // The header checkbox and the rows below act on the drawn rows
+            // only; a hidden row is never checked by a click the user cannot
+            // see. Rows checked earlier stay checked and stay counted.
+            let visible =
+                &targets[..shown_rows(targets.len(), TARGET_PREVIEW_ROWS, self.overview_target_extra)];
             self.overview_checks
                 .retain(|id| s.get("analysis_targets", id).is_some_and(enabled));
             let narrow = ui.available_width() < 550.0;
@@ -221,13 +342,13 @@ impl ProjectUi {
             cells(ui, &widths, 28.0, |i, ui| {
                 if i == 0 {
                     // No eligible rows must not look like an all-selected list.
-                    let mut all = targets.iter().any(|t| enabled(t))
-                        && targets
+                    let mut all = visible.iter().any(|t| enabled(t))
+                        && visible
                             .iter()
                             .filter(|t| enabled(t))
                             .all(|t| self.overview_checks.contains(&t.header.id));
                     if theme::list_checkbox(ui, &mut all).changed() {
-                        for t in &targets {
+                        for t in visible {
                             if enabled(t) {
                                 if all {
                                     self.overview_checks.insert(t.header.id.clone());
@@ -246,7 +367,7 @@ impl ProjectUi {
                 }
             });
             ui.separator();
-            for target in &targets {
+            for target in visible {
                 let (state, tone, time) = target_state(s, target, epoch);
                 let checked = self.overview_checks.contains(&target.header.id);
                 egui::Frame::new()
@@ -311,6 +432,12 @@ impl ProjectUi {
             if targets.is_empty() {
                 ui.weak("등록된 분석 대상이 없습니다. 위의 ‘분석 대상’ 버튼으로 추가하세요.");
             }
+            more_row(
+                ui,
+                targets.len(),
+                TARGET_PREVIEW_ROWS,
+                &mut self.overview_target_extra,
+            );
             if !self.overview_checks.is_empty() {
                 ui.horizontal_wrapped(|ui| {
                     ui.small(format!("{}개 선택", self.overview_checks.len()));
@@ -334,13 +461,21 @@ impl ProjectUi {
                 });
             }
             ui.small("미검증 대상의 발견 0건은 안전함을 뜻하지 않습니다.");
-        });
+            finish_card(ui, shared_height)
+        })
+        .inner
     }
-    fn overview_recent(ui: &mut egui::Ui, s: &Snapshot, effects: &mut Vec<Effect>) {
+    /// Returns the height the card content needed; see `finish_card`.
+    fn overview_recent(
+        &mut self,
+        ui: &mut egui::Ui,
+        s: &Snapshot,
+        shared_height: f32,
+        effects: &mut Vec<Effect>,
+    ) -> f32 {
         let width = ui.available_width();
         theme::surface_frame(ui.style()).show(ui, |ui| {
             ui.set_width((width - 34.0).max(1.0));
-            ui.set_min_height(300.0);
             theme::panel_header(ui, "최근 대화", Icon::Chat, |ui| {
                 if theme::primary_button(ui, "＋ 새 대화").clicked() {
                     effects.push(Effect::Select {
@@ -357,7 +492,11 @@ impl ProjectUi {
             if conversations.is_empty() {
                 ui.weak("새 대화를 만들어 분석 범위를 정리하세요.");
             }
-            for conversation in conversations {
+            // Newest first above, so the preview keeps the recent
+            // conversations and "더보기" reveals the older ones.
+            let total = conversations.len();
+            let shown = shown_rows(total, RECENT_PREVIEW_ROWS, self.overview_recent_extra);
+            for conversation in conversations.into_iter().take(shown) {
                 let p = theme::palette(ui.visuals().dark_mode);
                 let mut clicked = false;
                 egui::Frame::new()
@@ -407,7 +546,15 @@ impl ProjectUi {
                     });
                 }
             }
-        });
+            more_row(
+                ui,
+                total,
+                RECENT_PREVIEW_ROWS,
+                &mut self.overview_recent_extra,
+            );
+            finish_card(ui, shared_height)
+        })
+        .inner
     }
     fn overview_execution(
         ui: &mut egui::Ui,

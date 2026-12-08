@@ -440,6 +440,354 @@ fn overview_routes_to_target_conversation_and_report_without_writes_on_paint() {
     f.shutdown();
 }
 
+/// The two side-by-side overview cards used to grow with their own row counts,
+/// so a project with several targets or conversations left one card longer
+/// than the other. Both must end on one line, show only the recent rows until
+/// "더보기" is clicked, and stay balanced while one of them is expanded.
+#[test]
+fn overview_cards_share_one_height_and_reveal_older_rows_on_request() {
+    let mut f = Fixture::configured_seeded(
+        |_| ServiceConfig::default(),
+        |path| {
+            drop(artex_store::Store::create_project(path, "Overview balance fixture").unwrap());
+        },
+    );
+    for n in 1..=8 {
+        let address = format!("target-{n}.example.com");
+        f.app
+            .project_command(artex_core::project::Mutation::AddTarget {
+                address: address.clone(),
+                name: address,
+            });
+        f.until(|app| app.pending.is_empty());
+        // `updated_at` has millisecond resolution; keep the creation order
+        // distinguishable so "older" is well defined for the assertions.
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for n in 1..=12 {
+        f.app
+            .project_command(artex_core::project::Mutation::CreateConversation {
+                title: format!("대화 {n:02}"),
+                agent_key: "auto".into(),
+                profile_id: None,
+                target_ids: vec![],
+            });
+        f.until(|app| app.pending.is_empty());
+    }
+    assert!(f.app.error.is_none(), "{:?}", f.app.error);
+    f.app.drawer.open = false;
+    // Tall enough that every row of an expanded card is painted.
+    f.screen_size = egui::vec2(1600.0, 1600.0);
+    select(&mut f, Section::Overview, None);
+    let before = f.app.handle.view().unwrap().generation.snapshot.commit_seq.clone();
+
+    // The cards are the only rounded surface frames of at least the card
+    // floor height; conversation rows and the run panel are shorter.
+    fn cards(out: &egui::FullOutput) -> Vec<egui::Rect> {
+        let mut rects = out
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(r)
+                    if r.fill == crate::theme::palette(true).surface
+                        && r.corner_radius == egui::CornerRadius::same(10)
+                        && r.rect.height() >= 300.0 =>
+                {
+                    Some(r.rect)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        rects.sort_by(|a, b| a.left().total_cmp(&b.left()));
+        rects
+    }
+    // The shared height applies one frame after a card changes, so settle
+    // before measuring.
+    fn balanced(f: &mut Fixture, step: &str) -> (egui::FullOutput, f32) {
+        f.frame(vec![]);
+        f.frame(vec![]);
+        let out = f.frame(vec![]);
+        let rects = cards(&out);
+        assert_eq!(rects.len(), 2, "{step}: {rects:?}");
+        assert!(rects[0].right() < rects[1].left(), "{step}: cards must sit side by side: {rects:?}");
+        assert!(
+            (rects[0].top() - rects[1].top()).abs() < 0.5
+                && (rects[0].bottom() - rects[1].bottom()).abs() < 0.5,
+            "{step}: overview cards must share one height: {rects:?}"
+        );
+        let height = rects[0].height();
+        (out, height)
+    }
+    let has = |out: &egui::FullOutput, label: &str| Fixture::texts(out).iter().any(|t| t == label);
+
+    let (out, preview_height) = balanced(&mut f, "preview");
+    for n in 4..=8 {
+        assert!(has(&out, &format!("target-{n}.example.com")), "recent target {n} must be listed");
+    }
+    for n in 1..=3 {
+        assert!(!has(&out, &format!("target-{n}.example.com")), "older target {n} must wait behind 더보기");
+    }
+    for n in 6..=12 {
+        assert!(has(&out, &format!("대화 {n:02}")), "recent conversation {n} must be listed");
+    }
+    for n in 1..=5 {
+        assert!(!has(&out, &format!("대화 {n:02}")), "older conversation {n} must wait behind 더보기");
+    }
+    assert!(has(&out, "더보기 · 3개") && has(&out, "더보기 · 5개"), "{:?}", Fixture::texts(&out));
+    assert!(!has(&out, "접기"));
+
+    // The header checkbox checks the drawn rows only.
+    let header_box = out
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Rect(r)
+                if (r.stroke.width - 1.25).abs() < 0.01
+                    && (r.rect.width() - f.ctx.style().spacing.icon_width).abs() < 0.01 =>
+            {
+                Some(r.rect)
+            }
+            _ => None,
+        })
+        .min_by(|a, b| a.top().total_cmp(&b.top()))
+        .expect("The target table must paint its header checkbox")
+        .center();
+    f.frame(vec![
+        egui::Event::PointerMoved(header_box),
+        egui::Event::PointerButton {
+            pos: header_box,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Default::default(),
+        },
+    ]);
+    f.frame(vec![egui::Event::PointerButton {
+        pos: header_box,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Default::default(),
+    }]);
+    let (out, _) = balanced(&mut f, "selection row");
+    assert!(has(&out, "5개 선택"), "{:?}", Fixture::texts(&out));
+
+    f.click_visible("더보기 · 5개");
+    let (out, expanded_height) = balanced(&mut f, "conversations expanded");
+    for n in 1..=12 {
+        assert!(has(&out, &format!("대화 {n:02}")), "conversation {n} must be listed after 더보기");
+    }
+    assert!(expanded_height > preview_height + 100.0, "{preview_height} -> {expanded_height}");
+    assert!(has(&out, "접기") && !has(&out, "더보기 · 5개"));
+
+    f.click_visible("더보기 · 3개");
+    let (out, _) = balanced(&mut f, "targets expanded");
+    for n in 1..=8 {
+        assert!(has(&out, &format!("target-{n}.example.com")), "target {n} must be listed after 더보기");
+    }
+    // Revealing rows does not check them.
+    assert!(has(&out, "5개 선택"), "{:?}", Fixture::texts(&out));
+
+    // Both cards now offer 접기; each click folds one of them.
+    f.click_visible("접기");
+    f.click_visible("접기");
+    let (out, folded_height) = balanced(&mut f, "folded");
+    assert!(!has(&out, "대화 01") && !has(&out, "target-1.example.com"));
+    assert!(has(&out, "더보기 · 3개") && has(&out, "더보기 · 5개") && !has(&out, "접기"));
+    assert!(folded_height < expanded_height - 100.0, "{expanded_height} -> {folded_height}");
+
+    // Stacked on a narrow window the cards keep their own heights but the
+    // same preview applies.
+    f.screen_size = egui::vec2(900.0, 1600.0);
+    f.frame(vec![]);
+    let out = f.frame(vec![]);
+    assert!(has(&out, "대화 12") && !has(&out, "대화 01"));
+
+    assert_eq!(
+        f.app.handle.view().unwrap().generation.snapshot.commit_seq,
+        before,
+        "Balancing and 더보기 are view state and must not write"
+    );
+    f.shutdown();
+}
+
+/// In the new layout the titlebar ☰ button is the only pointer path to the
+/// application menus (theme, background running, save-and-close, licenses).
+/// Its four menus used to be independent popups inside the ☰ popup, so the
+/// click that opened one also closed the ☰ popup that owned it and no entry
+/// could be reached.
+#[test]
+fn titlebar_menu_button_opens_its_application_menus() {
+    let mut f = Fixture::configured_seeded(
+        |_| ServiceConfig::default(),
+        |path| {
+            drop(artex_store::Store::create_project(path, "Menu fixture").unwrap());
+        },
+    );
+    assert!(f.app.reference_shell(), "The fixture must use the new layout");
+    f.app.drawer.open = false;
+    f.screen_size = egui::vec2(1440.0, 900.0);
+    select(&mut f, Section::Overview, None);
+    let before = f.app.handle.view().unwrap().generation.snapshot.commit_seq.clone();
+    let has = |out: &egui::FullOutput, label: &str| Fixture::texts(out).iter().any(|t| t == label);
+
+    f.click_visible("☰");
+    let out = f.frame(vec![]);
+    for menu in ["파일", "보기", "설정", "도움말"] {
+        assert!(has(&out, menu), "{menu} must be listed: {:?}", Fixture::texts(&out));
+    }
+
+    f.click_visible("설정");
+    let out = f.frame(vec![]);
+    for entry in ["어두운 테마", "창을 닫으면 백그라운드 실행"] {
+        assert!(has(&out, entry), "설정 must open and offer {entry}: {:?}", Fixture::texts(&out));
+    }
+
+    f.click_visible("파일");
+    let out = f.frame(vec![]);
+    for entry in ["읽기 전용으로 열기", "저장 후 프로젝트 닫기"] {
+        assert!(has(&out, entry), "파일 must open and offer {entry}: {:?}", Fixture::texts(&out));
+    }
+
+    // An entry runs its existing command and the whole menu closes.
+    assert!(!f.app.about_open);
+    f.click_visible("도움말");
+    f.click_visible("ARTEX 정보 · 라이선스          F1");
+    assert!(f.app.about_open, "The licenses entry must open the about dialog");
+    f.frame(vec![]);
+    let out = f.frame(vec![]);
+    assert!(!has(&out, "파일") && !has(&out, "도움말"), "The menu must close after an entry is chosen");
+    assert_eq!(
+        f.app.handle.view().unwrap().generation.snapshot.commit_seq,
+        before,
+        "Opening menus must not write"
+    );
+    f.shutdown();
+}
+
+/// The per-target report is a tab of the 분석 대상 screen and had no other
+/// entry, so it looked missing. The left menu's 종합 보고서 entry and the
+/// overview's report counter must both lead to that tab without writing.
+#[test]
+fn report_is_reachable_from_the_menu_and_the_overview_counter() {
+    let mut f = Fixture::configured_seeded(
+        |_| ServiceConfig::default(),
+        |path| {
+            drop(artex_store::Store::create_project(path, "Report entry fixture").unwrap());
+        },
+    );
+    assert!(f.app.reference_shell(), "The fixture must use the new layout");
+    let mut ids = vec![];
+    for address in ["report-a.example.com", "report-b.example.com"] {
+        f.app
+            .project_command(artex_core::project::Mutation::AddTarget {
+                address: address.into(),
+                name: address.into(),
+            });
+        f.until(|app| app.pending.is_empty());
+        let view = f.app.handle.view().unwrap();
+        ids.push(
+            view.generation
+                .records("analysis_targets")
+                .into_iter()
+                .find(|r| r.data["canonical_address"] == address)
+                .unwrap()
+                .header
+                .id
+                .clone(),
+        );
+        // Keep the list order (most recently updated first) well defined.
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let (a, b) = (ids[0].clone(), ids[1].clone());
+    f.app.drawer.open = false;
+    f.screen_size = egui::vec2(1600.0, 1000.0);
+    let has = |out: &egui::FullOutput, label: &str| Fixture::texts(out).iter().any(|t| t == label);
+    let selected = |f: &Fixture| f.app.selected.get(&Section::Targets).cloned().flatten();
+    // Menu rows are drawn with a leading indent for their icon.
+    let (menu_report, menu_targets) = ("      종합 보고서", "      분석 대상");
+    let unpublished = "아직 발행된 보고서가 없습니다. 보고서 관리에서 저장된 검사 결과를 발행하세요.";
+
+    // Nothing selected and nothing published: the first listed target opens.
+    // (Adding a target leaves it selected, so clear that first.)
+    select(&mut f, Section::Targets, None);
+    select(&mut f, Section::Overview, None);
+    assert!(selected(&f).is_none());
+    f.click_visible(menu_report);
+    assert_eq!(f.app.section, Section::Targets);
+    assert!(f.app.project.report_tab_open());
+    assert_eq!(selected(&f).as_deref(), Some(b.as_str()), "The most recently updated target is listed first");
+    let out = f.frame(vec![]);
+    assert!(has(&out, unpublished), "{:?}", Fixture::texts(&out));
+
+    // The menu's 분석 대상 entry returns to the target summary.
+    f.click_visible(menu_targets);
+    assert_eq!(f.app.section, Section::Targets);
+    assert!(!f.app.project.report_tab_open());
+    assert_eq!(selected(&f).as_deref(), Some(b.as_str()));
+
+    // Without a published report the overview counter is plain text.
+    select(&mut f, Section::Overview, None);
+    f.click_visible("보고서");
+    assert_eq!(f.app.section, Section::Overview);
+
+    // Publish a report for the older target through the real widgets.
+    select(&mut f, Section::Targets, Some(&a));
+    f.click_visible("종합 보고서");
+    assert!(f.app.project.report_tab_open());
+    f.click_visible("보고서 관리");
+    f.click_visible("현재 저장 결과로 보고서 발행");
+    f.until(|app| {
+        app.pending.is_empty()
+            && app
+                .handle
+                .view()
+                .unwrap()
+                .generation
+                .records("target_reports")
+                .iter()
+                .any(|r| r.data["state"] == "published")
+    });
+    assert!(f.app.error.is_none(), "{:?}", f.app.error);
+    f.click_visible("보고서 관리"); // close the publication popup
+    let before = f.app.handle.view().unwrap().generation.snapshot.commit_seq.clone();
+
+    // The counter opens the published report even while another target is
+    // the selected one.
+    f.click_visible(menu_targets);
+    select(&mut f, Section::Targets, Some(&b));
+    select(&mut f, Section::Overview, None);
+    f.click_visible("보고서");
+    assert_eq!(f.app.section, Section::Targets);
+    assert!(f.app.project.report_tab_open());
+    assert_eq!(selected(&f).as_deref(), Some(a.as_str()));
+    let out = f.frame(vec![]);
+    assert!(has(&out, "보고서 목차"), "{:?}", Fixture::texts(&out));
+
+    // The menu entry keeps the target the user is looking at.
+    f.click_visible(menu_targets);
+    select(&mut f, Section::Targets, Some(&b));
+    assert!(!f.app.project.report_tab_open());
+    f.click_visible(menu_report);
+    assert!(f.app.project.report_tab_open());
+    assert_eq!(selected(&f).as_deref(), Some(b.as_str()));
+    let out = f.frame(vec![]);
+    assert!(has(&out, unpublished), "{:?}", Fixture::texts(&out));
+
+    // With nothing selected it opens the published report.
+    select(&mut f, Section::Targets, None);
+    select(&mut f, Section::Overview, None);
+    f.click_visible(menu_report);
+    assert_eq!(selected(&f).as_deref(), Some(a.as_str()));
+    let out = f.frame(vec![]);
+    assert!(has(&out, "보고서 목차"), "{:?}", Fixture::texts(&out));
+
+    assert_eq!(
+        f.app.handle.view().unwrap().generation.snapshot.commit_seq,
+        before,
+        "Opening the report is navigation and must not write"
+    );
+    f.shutdown();
+}
+
 /// In the new layout every list panel opens at the conversation/target list
 /// width. 1100px is the narrowest window that still opens the list by
 /// default; the entry form beside it must stay inside the window there.
