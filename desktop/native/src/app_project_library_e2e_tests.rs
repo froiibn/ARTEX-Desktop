@@ -98,6 +98,16 @@ fn project_library_ux_empty_home_creates_by_name_and_current_selection_does_not_
         "Generated storage directory must not appear as the project name: {visible}");
     let scope = view.workspace.scope.clone();
     let seq = view.generation.commit_seq;
+    // An open project's overview keeps the section list (2026-12-08), so the
+    // sidebar project list is reached through the library. Its row for the
+    // open project must still return without reopening.
+    assert!(!Fixture::texts(&scene).iter().any(|s| s == "▱  첫 서비스 / sample"),
+        "The overview of an open project must keep the section list");
+    assert!(Fixture::texts(&scene).iter().any(|s| s.trim() == Section::Targets.label()),
+        "The overview of an open project must keep the section list");
+    f.click_visible("⋯");
+    f.click_visible("모든 프로젝트");
+    assert!(f.app.project_home);
     f.click_visible("▱  첫 서비스 / sample");
     assert_eq!(f.app.handle.scope().unwrap(), scope);
     assert!(!f.app.project_home);

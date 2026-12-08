@@ -1011,7 +1011,7 @@ impl NativeApp {
             self.notices.push_back(
                 event.record.data["kind"]
                     .as_str()
-                    .unwrap_or("객체 변경")
+                    .map_or("객체 변경", event_label)
                     .into(),
             );
         }
@@ -1878,8 +1878,7 @@ impl NativeApp {
                     let modern_target=self.reference_shell()&&self.section==Section::Targets;
                     if modern_target {ui.spacing_mut().interact_size.y=18.0;}
                     ui.horizontal(|ui| {
-                        if self.section != Section::Chat {
-                            ui.strong(self.section.label());
+                        let item_name = |ui: &mut egui::Ui| {
                             if let Some(item) = item {
                                 ui.separator();
                                 ui.add(
@@ -1894,14 +1893,30 @@ impl NativeApp {
                                     workbench::presentation_name(snapshot, self.section, item),
                                 );
                             }
+                        };
+                        if self.section != Section::Chat {
+                            crate::theme::strong_label(ui, self.section.label());
                         }
                         if view.workspace.read_only {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    ui.small("읽기 전용 · 조회와 내보내기 가능");
+                                    // A neutral chip: this state note sat in body
+                                    // color and competed with the page title.
+                                    crate::theme::badge(ui, "읽기 전용 · 조회와 내보내기 가능", crate::theme::BadgeTone::Neutral);
+                                    // The chip is placed first so a long item
+                                    // name truncates before it instead of
+                                    // running underneath in a narrow pane.
+                                    if self.section != Section::Chat {
+                                        ui.with_layout(
+                                            egui::Layout::left_to_right(egui::Align::Center),
+                                            item_name,
+                                        );
+                                    }
                                 },
                             );
+                        } else if self.section != Section::Chat {
+                            item_name(ui);
                         }
                     });
                     ui.add_space(if modern_target {6.0}else{16.0});
@@ -2360,6 +2375,65 @@ fn choose_export_destination(name: &str) -> Option<PathBuf> {
     rfd::FileDialog::new().set_file_name(name).save_file()
 }
 
+/// Display names for `domain_events.kind` in the activity log (user decision,
+/// 2026-12-07). Only the line drawn in the log changes: stored events,
+/// subscriptions and trigger matching keep the kind written by the domain
+/// (`conversation::push_event` and the runtime callers), and the log shows that
+/// kind on hover. A kind that is not listed is shown unchanged, so a new event
+/// is never hidden or given a guessed name. `RunFinished` covers every terminal
+/// state, so its name does not claim success.
+const EVENT_LABELS: &[(&str, &str)] = &[
+    ("ConfigurationSeeded", "기본 설정 준비"),
+    ("ConfigurationChanged", "설정 변경"),
+    ("LLMChanged", "모델 설정 변경"),
+    ("LLMProfileChanged", "작업 모델 전환"),
+    ("InterceptChanged", "승인·차단 정책 변경"),
+    ("InterceptDecision", "실행 승인 판정"),
+    ("AssetsChanged", "자산 변경"),
+    ("FindingCreated", "발견 사항 생성"),
+    ("FindingReported", "발견 사항 보고"),
+    ("FindingChanged", "발견 사항 변경"),
+    ("TrafficCaptured", "트래픽 기록"),
+    ("TrafficDeleted", "트래픽 삭제"),
+    ("TaskCreated", "작업 생성"),
+    ("TaskChanged", "작업 변경"),
+    ("TaskConfigurationChanged", "작업 설정 변경"),
+    ("TaskQueued", "작업 대기열 등록"),
+    ("TaskStarted", "작업 시작"),
+    ("TaskResumed", "작업 재개"),
+    ("TaskTimedOut", "작업 시간 초과"),
+    ("TaskGoalMet", "작업 목표 달성"),
+    ("TaskBudgetRecovered", "작업 실행 시간 기록 복구"),
+    ("TaskDeleted", "작업 삭제"),
+    ("MainSessionCreated", "새 메인 대화 구간"),
+    ("RunQueued", "실행 대기열 등록"),
+    ("RunCancelled", "실행 취소"),
+    ("RunFinished", "실행 종료"),
+    ("ActivityAppended", "활동 기록 추가"),
+    ("ActivityReplaced", "활동 기록 갱신"),
+    ("ToolInvoked", "도구 호출"),
+    ("ToolInvocationCompleted", "도구 호출 완료"),
+    ("AgentMessageSent", "에이전트 메시지 전달"),
+    ("SideQuestionCreated", "보조 질문 등록"),
+    ("SideQuestionUpdated", "보조 질문 갱신"),
+    ("ConversationLifecycleChanged", "대화 휴지통 상태 변경"),
+];
+fn event_label(kind: &str) -> &str {
+    EVENT_LABELS
+        .iter()
+        .find(|(stored, _)| *stored == kind)
+        .map_or(kind, |(_, label)| label)
+}
+/// The stored kind behind an activity-log line, for its hover text. Notices are
+/// plain strings shared by every producer, so the log recovers the kind from the
+/// same table instead of carrying a second field through all of them.
+fn event_kind(label: &str) -> Option<&'static str> {
+    EVENT_LABELS
+        .iter()
+        .find(|(_, shown)| *shown == label)
+        .map(|(stored, _)| *stored)
+}
+
 fn purpose_label(purpose: &Purpose) -> &str {
     match purpose {
         Purpose::ProjectPrepare {..}=>"프로젝트 변경 검증",
@@ -2592,23 +2666,9 @@ fn close_to_background(background: bool, tray_available: bool, smoke: bool) -> b
 
 pub fn configure(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
-    let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(
-        "korean".into(),
-        egui::FontData::from_static(include_bytes!("../assets/fonts/NotoSansKR-Regular.ttf"))
-            .into(),
-    );
-    fonts
-        .families
-        .entry(egui::FontFamily::Proportional)
-        .or_default()
-        .insert(0, "korean".into());
-    fonts
-        .families
-        .entry(egui::FontFamily::Monospace)
-        .or_default()
-        .push("korean".into());
-    ctx.set_fonts(fonts);
+    // The theme owns both faces so the regular and title weights cannot be
+    // installed from two diverging definitions.
+    ctx.set_fonts(crate::theme::fonts());
     crate::theme::apply(ctx);
 }
 

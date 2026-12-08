@@ -459,13 +459,18 @@ class Collector:
                     "code_license": "BSD-3-Clause", "go_version": "golang.org/x/net v0.58.0",
                     "preferred_source": "source/desktop/crates/domain/resources/psl/public_suffix_list.dat",
                     "original_source_url": "https://github.com/publicsuffix/list/blob/d6c92f1bbb7433e5db7b8405c25d4035fb8ff376/public_suffix_list.dat"}})
-        korean_font = ROOT / "desktop/native/assets/fonts/NotoSansKR-Regular.ttf"
-        if file_sha(korean_font) != policy["source_material_sha256"][korean_font.relative_to(ROOT).as_posix()]:
-            raise RuntimeError("Embedded Korean font changed; review modification/license provenance")
-        self.json("fonts/Noto-Sans-KR.json", {"file": "NotoSansKR-Regular.ttf", "sha256": file_sha(korean_font),
-                  "name_records": font_names(korean_font.read_bytes()), "license": "OFL-1.1",
-                  "modified": "Static weight400 instancing of the original variable font; see retained PROVENANCE.md",
-                  "font_license_separate_from_application": True})
+        # Each embedded face is pinned separately: the regular record keeps its
+        # original file name, and an added weight gets its own record so an
+        # unreviewed instance cannot ship under the first one's hash.
+        for record, name, weight in (("fonts/Noto-Sans-KR.json", "NotoSansKR-Regular.ttf", 400),
+                                     ("fonts/Noto-Sans-KR-SemiBold.json", "NotoSansKR-SemiBold.ttf", 600)):
+            korean_font = ROOT / "desktop/native/assets/fonts" / name
+            if file_sha(korean_font) != policy["source_material_sha256"][korean_font.relative_to(ROOT).as_posix()]:
+                raise RuntimeError("Embedded Korean font changed; review modification/license provenance")
+            self.json(record, {"file": name, "sha256": file_sha(korean_font),
+                      "name_records": font_names(korean_font.read_bytes()), "license": "OFL-1.1",
+                      "modified": f"Static weight{weight} instancing of the original variable font; see retained PROVENANCE.md",
+                      "font_license_separate_from_application": True})
 
     def runtime(self):
         if self.args.target != "x86_64-pc-windows-gnu":

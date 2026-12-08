@@ -10,11 +10,11 @@ Windows 图形兼容性：从 v0.2.0 开始使用 DX12 GPU，并提供 Windows �
 
 同一应用配置下的所有项目共享 LLM 连接、默认模型、常规设置、智能体、工具/MCP 和技能。Bypass 及分析和对话记录按项目保存。旧版设置导入和新项目格式的兼容边界请参阅[更新说明](docs/download-and-run.md)和[共享设置指南](docs/shared-application-settings.md)，目前以韩语提供。
 
-当前版本为 **v0.2.2**，修复对话列表异常空白，调整用户消息右对齐，并支持 Enter 发送、Shift+Enter 换行。请参阅[更新与验证范围](docs/release-0.2.2.md)。此前 **339/339** 的结果属于[preview.6固定验收记录](docs/release-preview6.md)，不代表整个新结构已获得稳定版认证。
+当前版本为 **v0.2.3**，统一各界面的字号、字重、输入框和状态显示，将界面上直接显示的英文及内部名称改为韩语显示名称，并在项目概览中保留左侧菜单。请参阅[更新与验证范围](docs/release-0.2.3.md)。此前 **339/339** 的结果属于[preview.6固定验收记录](docs/release-preview6.md)，不代表整个新结构已获得稳定版认证。
 
 在**分析目标 → 选择目标 → 报告**中查看和导出检查记录、发现项、修复优先级和未验证项目。对话在项目内独立管理。请参阅[新结构说明](docs/project-target-design-20261204.md)，目前以韩语提供。
 
-GitHub：[froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop)。项目目前处于**公开 Windows 构建分发阶段**。Windows `v0.2.2` 版本及其对应源代码已通过 Releases 提供，无需登录即可下载。根据[处理方针](docs/license-policy.md)，不将原版 README 的单独使用限制采纳为本派生项目的附加许可证条件。仓库已于 2026-10-15 转为公开。保存旧开发历史及 `preview.1` 的 GitHub 仓库已删除；GitHub 提供整理后的源码及已验证的 Windows 构建。请参阅[仓库历史说明](docs/repository-history.md)。原版 ARTEX 的作者是 **Autumn-27**。请参阅[原作者、来源与修改说明](ARTEX_NOTICE.zh-CN.md)。
+GitHub：[froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop)。项目目前处于**公开 Windows 构建分发阶段**。Windows `v0.2.3` 版本及其对应源代码已通过 Releases 提供，无需登录即可下载。根据[处理方针](docs/license-policy.md)，不将原版 README 的单独使用限制采纳为本派生项目的附加许可证条件。仓库已于 2026-10-15 转为公开。保存旧开发历史及 `preview.1` 的 GitHub 仓库已删除；GitHub 提供整理后的源码及已验证的 Windows 构建。请参阅[仓库历史说明](docs/repository-history.md)。原版 ARTEX 的作者是 **Autumn-27**。请参阅[原作者、来源与修改说明](ARTEX_NOTICE.zh-CN.md)。
 
 当前开发目标是在单个 Rust 进程中运行的原生桌面应用。原生 UI、对象模型与 SQLite 存储、LLM 服务及工具执行服务都在同一应用内运行。基本界面的运行不需要 Go、Node/npm、WebView 或 PostgreSQL 服务器。Python、Nmap 等外部工具在使用相应功能时仍需单独准备。
 
@@ -59,7 +59,7 @@ GitHub：[froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop)。项
 
 ## 下载构建版本
 
-在 [Windows x64 v0.2.2](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.2) 的 Assets 中下载 `ARTEX-Desktop-v0.2.2-windows-x64.zip`。完整解压后运行 `ARTEX-Windows-x64/ARTEX.exe`。基本应用运行不需要源码构建工具。同一发布版本还提供对应的源码 ZIP 和 `SHA256SUMS.txt`。
+在 [Windows x64 v0.2.3](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.3) 的 Assets 中下载 `ARTEX-Desktop-v0.2.3-windows-x64.zip`。完整解压后运行 `ARTEX-Windows-x64/ARTEX.exe`。基本应用运行不需要源码构建工具。同一发布版本还提供对应的源码 ZIP 和 `SHA256SUMS.txt`。
 
 该版本为未签名的 Windows 版本，不包含安装程序或自动更新。目前尚未提供 macOS 和 Linux 可执行文件。请参阅[首次运行指南](docs/download-and-run.md)（韩语）。
 
@@ -99,7 +99,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File desktop/native/scripts/verif
 
 ## 原版源码与 Git
 
-本目录是独立的 Git 仓库，源码基准上传至公开 GitHub 仓库 `froiibn/ARTEX-Desktop`。原版 Go/Web 仓库和本地化修改历史保存在 `../original`。可执行文件、真实或测试工作空间、API 密钥、生成的日志和测试报告不上传至 Git。仅在本地保存的 `desktop/dist` 可执行文件不包含在克隆结果中；新克隆请按上述标准构建命令构建。
+本目录是独立的 Git 仓库，源码基准上传至公开 GitHub 仓库 `froiibn/ARTEX-Desktop`。原版 Go/Web 仓库及本地化修改历史在此开发工作目录之外的独立 checkout 中管理，不包含在本仓库中。请参阅韩语[仓库分离管理说明](docs/repository-separation.md)。可执行文件、真实或测试工作空间、API 密钥、生成的日志和测试报告不上传至 Git。仅在本地保存的 `desktop/dist` 可执行文件不包含在克隆结果中；新克隆请按上述标准构建命令构建。
 
 常规 Cargo 构建不读取原版仓库。只有 `scripts/validate-desktop-contracts.mjs` 等比较和生成工具默认使用 `../original`。如需指定其他原版源码目录，可设置 `ARTEX_ORIGINAL_ROOT` 环境变量。契约生成工具会重写输出文件，因此只读验证时不要运行生成器。原版 Web 开发依赖仅用于基于 Node 的原版比较工具。
 

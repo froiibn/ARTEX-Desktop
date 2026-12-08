@@ -171,6 +171,13 @@ const corrupt=Buffer.from(frame); corrupt[104]^=1; assert.notEqual(sha(corrupt.s
 assert.ok(frame.subarray(0,-1).length<104+vector.payload_length+8);
 for (const file of ['docs/desktop-architecture.md','docs/desktop-transition-plan.md','docs/desktop-implementation-spec.md','docs/desktop-tool-mapping.md']) {
  const text=fs.readFileSync(path.join(root,file),'utf8');
+ // Original-source references are checkout-relative, so a relocated checkout
+ // retains the same existence checks without a symlink or machine-specific URL.
+ for (const m of text.matchAll(/`original:([^`]+)`/g)) {
+  const target=m[1].replace(/:\d+$/,'');
+  assert.ok(!path.isAbsolute(target)&&!target.split(/[\\/]/).includes('..'),file+' unsafe original source reference: '+target);
+  assert.ok(fs.existsSync(path.join(originalRoot,target)),file+' missing original source: '+target);
+ }
  for (const m of text.matchAll(/\]\(([^)]+)\)/g)) { const target=m[1].split('#')[0]; if(!target||/^[a-z]+:/i.test(target)) continue; assert.ok(fs.existsSync(path.resolve(root,path.dirname(file),target)),file+' broken link: '+target); }
 }
 assert.ok(!fs.existsSync(path.join(originalRoot,'server/desktop_contract_dump_test.go')),'temporary exporter must be removed');

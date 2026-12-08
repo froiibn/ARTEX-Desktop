@@ -648,7 +648,7 @@ impl Panes {
         if self.flow.pending_approvals.contains_key(&key) {
             ui.horizontal_wrapped(|ui| {
                 ui.spinner();
-                ui.strong("처리 중… 중복 요청은 보내지 않습니다.");
+                crate::theme::strong_label(ui, "처리 중… 중복 요청은 보내지 않습니다.");
             });
         } else if let Some((done, message)) = self.flow.approval_feedback.get(&key) {
             if *done {
@@ -787,14 +787,8 @@ impl Panes {
                     self.flow.session_kind = format!("intent:{iid}");
                 }
             }
-            ui.horizontal_wrapped(|ui| {
-                state_badge(ui, text(&run.data, "state"));
-                if let Some(agent) = snapshot.get("agents", text(&run.data, "agent_id")) {
-                    ui.strong(display_name(agent));
-                }
-                ui.add(egui::Label::new(RichText::new("실행 기록").small()).truncate())
-                    .on_hover_text(&run.header.id);
-            });
+            // The run's identity row and its conversation button are drawn by
+            // `agent_monitor`, at the top of the selected run's block.
         }
         ui.horizontal_wrapped(|ui| {
             for (tab, label) in [(0, "실행 개요·승인"), (1, "활동 이력")] {
@@ -828,34 +822,24 @@ impl Panes {
                     ("turn_count", "진행한 대화 턴"),
                 ] {
                     if !run.data[field].is_null() {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.weak(label);
-                            ui.label(
-                                run.data[field]
-                                    .as_str()
-                                    .map(|v| {
-                                        if field.ends_with("_at") {
-                                            presentation_time(v)
-                                        } else {
-                                            v.to_owned()
-                                        }
-                                    })
-                                    .unwrap_or_else(|| run.data[field].to_string()),
-                            );
-                        });
+                        crate::theme::key_value(
+                            ui,
+                            label,
+                            run.data[field]
+                                .as_str()
+                                .map(|v| {
+                                    if field.ends_with("_at") {
+                                        presentation_time(v)
+                                    } else {
+                                        v.to_owned()
+                                    }
+                                })
+                                .unwrap_or_else(|| run.data[field].to_string()),
+                        );
                     }
                 }
                 let tid = text(&run.data, "task_id");
                 let iid = text(&run.data, "intent_id");
-                let cid = text(&run.data, "conversation_id");
-                if !cid.is_empty() {
-                    if ui.button("실행의 대화 열기").clicked() {
-                        effects.push(Effect::Select {
-                            section: Section::Chat,
-                            id: cid.into(),
-                        });
-                    }
-                }
                 if let Some(task) = snapshot.get("tasks", tid) {
                     crate::theme::text_field(ui, "제어 사유", &mut self.flow.session_reason);
                     ui.horizontal_wrapped(|ui| {
@@ -1048,7 +1032,7 @@ impl Panes {
                 let frame=crate::theme::surface_frame(ui.style());
                 let frame=if self.reference_chrome {frame.stroke(egui::Stroke::new(1.0_f32,p.warning))}else{frame};
                 frame.show(ui, |ui| {
-                    ui.strong("사용자 답변 필요");
+                    crate::theme::strong_label(ui, "사용자 답변 필요");
                     self.approval_status(ui, "user.answer", &qid);
                     if conflict {
                         ui.colored_label(ui.visuals().warn_fg_color, "질문 또는 실행 상태가 변경되었습니다. 질문을 다시 불러오세요.");
@@ -1063,7 +1047,7 @@ impl Panes {
                     let mut submitted = None;
                     if question.data["kind"] == "plan_approval" || payload["type"] == "tool_approval" {
                         ui.label(if question.data["kind"] == "plan_approval" { "제안한 계획 이후 실행을 승인하시겠습니까?" } else { "이 도구 실행을 승인하시겠습니까?" });
-                        ui.strong(text(payload, "name"));
+                        crate::theme::strong_label(ui, text(payload, "name"));
                         if !payload["input"].is_null() { ui.collapsing("실행 입력 확인", |ui| { read_value(ui, &payload["input"]); }); }
                         if self.reference_chrome {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui| {
@@ -1090,7 +1074,7 @@ impl Panes {
                                         for option in q["options"].as_array().into_iter().flatten() {
                                             let label = text(option, "label");
                                             let mut on = answer["answers"][&key].as_array().unwrap().contains(&json!(label));
-                                            if ui.checkbox(&mut on, label).changed() {
+                                            if crate::theme::labeled_checkbox(ui, &mut on, label).changed() {
                                                 let list = answer["answers"][&key].as_array_mut().unwrap(); list.retain(|v| v != label); if on { list.push(json!(label)); }
                                             }
                                         }
@@ -1101,7 +1085,7 @@ impl Panes {
                                     ui.horizontal_wrapped(|ui| {
                                         for option in q["options"].as_array().into_iter().flatten() { ui.radio_value(&mut entered, text(option,"label").to_owned(), format!("{} — {}", text(option,"label"), text(option,"description"))); }
                                     });
-                                    ui.add(egui::TextEdit::singleline(&mut entered).desired_width(ui.available_width()));
+                                    ui.add(crate::theme::line_edit(ui, &mut entered).desired_width(ui.available_width()));
                                     answer["answers"][&key] = json!(entered);
                                 }
                             }
@@ -1278,9 +1262,9 @@ impl Panes {
         match self.task_tab {
             6 => self.show_site_report(ui, snapshot, task, effects),
             0 => {
-                ui.strong("설명");
+                crate::theme::strong_label(ui, "설명");
                 ui.label(body_text(&task.data["description"]));
-                ui.strong("목표");
+                crate::theme::strong_label(ui, "목표");
                 ui.label(body_text(&task.data["goal"]));
                 ui.collapsing("작업 설정", |ui| {
                     for field in [
@@ -1298,7 +1282,7 @@ impl Panes {
                 });
             }
             1 => {
-                ui.strong("명시적 허용 범위");
+                crate::theme::strong_label(ui, "명시적 허용 범위");
                 for scope in snapshot
                     .records("task_scope")
                     .into_iter()
@@ -1367,7 +1351,7 @@ impl Panes {
                 }
             }
             3 => {
-                ui.strong("발견 사항");
+                crate::theme::strong_label(ui, "발견 사항");
                 let mut total = 0;
                 for finding in snapshot.records("findings").into_iter().filter(|r| {
                     r.data["task_id"] == task.header.id || r.data["exploration_id"] == exploration
@@ -1391,7 +1375,7 @@ impl Panes {
                 }
             }
             4 => {
-                ui.strong("연결된 자산");
+                crate::theme::strong_label(ui, "연결된 자산");
                 for link in snapshot
                     .records("task_asset_links")
                     .into_iter()
@@ -1407,7 +1391,7 @@ impl Panes {
                     }
                 }
                 ui.add_space(10.0);
-                ui.strong("발견 사항의 트래픽 증거");
+                crate::theme::strong_label(ui, "발견 사항의 트래픽 증거");
                 let findings = snapshot
                     .records("findings")
                     .into_iter()
@@ -1446,7 +1430,7 @@ impl Panes {
                 }
             }
             _ => {
-                ui.strong("에이전트 실행");
+                crate::theme::strong_label(ui, "에이전트 실행");
                 let mut runs = snapshot
                     .records("agent_runs")
                     .into_iter()
@@ -1518,7 +1502,7 @@ impl Panes {
                     });
             });
             crate::theme::field_row(ui, "제목", |ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.title).desired_width(f32::INFINITY));
+                ui.add(crate::theme::line_edit(ui, &mut self.title).desired_width(f32::INFINITY));
             });
             profile_selector(ui, snapshot, &mut self.profile_id);
             if ui.add_enabled_ui(!self.read_only, |ui| {
@@ -1609,10 +1593,12 @@ impl Panes {
                 let (headline, detail) = crate::analysis_status::conversation_status(
                     snapshot, conversation, &self.engine_epoch,
                 );
-                ui.strong(headline).on_hover_text(detail);
+                // The status of the latest response is a state, not a heading:
+                // a neutral chip keeps the same words and the same hover text.
+                crate::theme::badge(ui, headline, crate::theme::BadgeTone::Neutral).on_hover_text(detail);
             } else if let Some(task) = task.and_then(|id| snapshot.get("tasks", id)) {
                 let status = crate::analysis_status::project(snapshot, task, &self.engine_epoch);
-                ui.strong(status.headline).on_hover_text(status.detail);
+                crate::theme::badge(ui, status.headline, crate::theme::BadgeTone::Neutral).on_hover_text(status.detail);
             }
             if !self.reference_chrome { ui.small(format!("관련 실행 {running} · 응답 대기 {waiting}")); }
             if let Some(conversation) = selected.filter(|_| !self.reference_chrome) {
@@ -1973,7 +1959,7 @@ impl Panes {
         if let Some(asset) = selected {
             ui.heading(display_name(asset));
             details(ui, asset);
-            ui.strong("객체 관계");
+            crate::theme::strong_label(ui, "객체 관계");
             for link in snapshot
                 .records("task_asset_links")
                 .into_iter()
@@ -2013,7 +1999,7 @@ impl Panes {
                 &["domain", "ip", "cidr", "icp", "keyword"],
             );
             for company in snapshot.records("companies") {
-                ui.collapsing(display_name(company),|ui|{for scope in snapshot.records("company_scope").into_iter().filter(|s|s.data["company_id"]==company.header.id){ui.label(format!("{} · {}",text(&scope.data,"kind"),scope_display_value(&scope.data)));}ui.text_edit_singleline(&mut self.scope_value);if ui.add_enabled(!self.scope_value.is_empty(),egui::Button::new("자산 범위 추가")).clicked(){command(effects,"ui.addCompanyScope",json!({"id":company.header.id,"scope":[{"kind":self.flow.company_kind,"value":self.scope_value}],"reason":self.scope_reason}),vec![expected(company)]);}});
+                ui.collapsing(display_name(company),|ui|{for scope in snapshot.records("company_scope").into_iter().filter(|s|s.data["company_id"]==company.header.id){ui.label(format!("{} · {}",text(&scope.data,"kind"),scope_display_value(&scope.data)));}ui.add(crate::theme::line_edit(ui, &mut self.scope_value));if ui.add_enabled(!self.scope_value.is_empty(),egui::Button::new("자산 범위 추가")).clicked(){command(effects,"ui.addCompanyScope",json!({"id":company.header.id,"scope":[{"kind":self.flow.company_kind,"value":self.scope_value}],"reason":self.scope_reason}),vec![expected(company)]);}});
             }
         }
     }
@@ -2025,7 +2011,7 @@ impl Panes {
         effects: &mut Vec<Effect>,
     ) {
         let Some(f) = finding else {
-            ui.label("목록에서 발견 사항을 선택하세요.");
+            crate::theme::empty_state(ui, crate::theme::Icon::Findings, "목록에서 발견 사항을 선택하세요.", "");
             return;
         };
         ui.heading(display_name(f));
@@ -2130,7 +2116,7 @@ impl Panes {
             ui.heading("실행 승인");
             self.approval_status(ui, "ui.interceptDecide", &p.header.id);
             ui.horizontal_wrapped(|ui| {
-                ui.strong(text(&p.data, "tool_name"));
+                crate::theme::strong_label(ui, text(&p.data, "tool_name"));
                 ui.label(format!("상태: {}", text(&p.data, "status")));
                 if !text(&p.data, "reason").is_empty() {
                     ui.label(text(&p.data, "reason"));
@@ -2162,7 +2148,7 @@ impl Panes {
                 details(ui, p);
             });
         } else {
-            ui.label("승인이 필요한 실행을 선택하세요.");
+            crate::theme::empty_state(ui, crate::theme::Icon::Tools, "승인이 필요한 실행을 선택하세요.", "");
         }
     }
     pub fn files(&mut self, ui: &mut egui::Ui, effects: &mut Vec<Effect>) {
@@ -2352,7 +2338,7 @@ impl Panes {
                 );
             }
         } else {
-            ui.label("보관된 작업을 선택하세요.");
+            crate::theme::empty_state(ui, crate::theme::Icon::Archive, "보관된 작업을 선택하세요.", "");
         }
     }
     pub fn generic(&self, ui: &mut egui::Ui, section: Section, item: Option<&Record>) {
@@ -2360,7 +2346,7 @@ impl Panes {
         if let Some(item) = item {
             details(ui, item);
         } else {
-            ui.label("목록에서 객체를 선택하세요.");
+            crate::theme::empty_state(ui, crate::theme::Icon::Workspace, "목록에서 객체를 선택하세요.", "");
         }
     }
 }
@@ -2399,12 +2385,15 @@ pub(crate) fn presentation_time(value: &str) -> String {
         .map(|stamp| timestamp_label(stamp.with_timezone(&chrono::Local).fixed_offset()))
         .unwrap_or_else(|_| value.to_owned())
 }
+/// Time of day in the computer's local zone, for list rows and message
+/// headers. The "· 현지" marker and the UTC offset stay on the full form
+/// (`presentation_time`); repeating the marker on every row hid the content.
 pub(crate) fn presentation_short_time(value: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(value)
         .map(|stamp| {
             stamp
                 .with_timezone(&chrono::Local)
-                .format("%H:%M:%S · 현지")
+                .format("%H:%M:%S")
                 .to_string()
         })
         .unwrap_or_else(|_| "시각 미기록".into())
@@ -2482,6 +2471,23 @@ fn intent_action_allowed(
             }
     })
 }
+/// Korean wording for the `blocked_reason` of a management impact preview. The
+/// service returns a sentence, not a code, so the three sentences it can return
+/// (`lifecycle_preview` in the RPC native lifecycle) are matched whole and the
+/// returned sentence stays in the hover text. Any other reason is shown as
+/// returned: nothing is dropped or reworded by guesswork.
+fn blocked_reason_label(reason: &str) -> &str {
+    match reason {
+        "Workspace is read-only" => "읽기 전용으로 열려 있어 적용할 수 없습니다.",
+        "An earlier engine lifetime has no durable cleanup confirmation" => {
+            "이전 실행의 자원 정리가 확인된 기록이 없어 적용할 수 없습니다."
+        }
+        "Native host cleanup is unavailable" => {
+            "실행 자원 정리 기능을 사용할 수 없어 적용할 수 없습니다."
+        }
+        _ => reason,
+    }
+}
 pub(crate) fn state_label(state: &str) -> &str {
     match state {
         "running" => "실행 중",
@@ -2502,13 +2508,15 @@ pub(crate) fn state_label(state: &str) -> &str {
     }
 }
 fn state_badge(ui: &mut egui::Ui, state: &str) {
-    let color = match state {
-        "failed" | "blocked" => ui.visuals().error_fg_color,
-        "pending" | "waiting" | "paused" | "interrupted" => ui.visuals().warn_fg_color,
-        "running" | "queued" => ui.visuals().selection.stroke.color,
-        _ => ui.visuals().weak_text_color(),
+    // Same state-to-tone mapping as before, drawn as the shared chip so a
+    // state reads as a state and not as another word in the row.
+    let tone = match state {
+        "failed" | "blocked" => crate::theme::BadgeTone::Error,
+        "pending" | "waiting" | "paused" | "interrupted" => crate::theme::BadgeTone::Warning,
+        "running" | "queued" => crate::theme::BadgeTone::Info,
+        _ => crate::theme::BadgeTone::Neutral,
     };
-    ui.colored_label(color, RichText::new(state_label(state)).small());
+    crate::theme::badge(ui, state_label(state), tone);
 }
 fn run_row(ui: &mut egui::Ui, s: &Snapshot, run: &Record, effects: &mut Vec<Effect>) {
     ui.push_id(&run.header.id, |ui| {
@@ -2563,7 +2571,7 @@ pub fn details(ui: &mut egui::Ui, record: &Record) {
                 if value.is_null() || key == "id" || (record.header.collection == "findings" && key == "report") {
                     continue;
                 }
-                ui.label(key);
+                ui.weak(key);
                 if key.contains("password") || key == "api_key" {
                     ui.label(if value["secret_ref"].is_string() {
                         "OS 저장소 참조"
@@ -2813,8 +2821,9 @@ fn message_ui(ui: &mut egui::Ui, id: &str, data: &Value, ts: &str) {
                         })
                         .show(ui, |ui| {
                             ui.horizontal_wrapped(|ui| {
-                                ui.strong(who);
-                                ui.small(presentation_short_time(ts)).on_hover_text(compact_time(ts));
+                                crate::theme::strong_label(ui, who);
+                                // Muted: the time is reference data beside the speaker name.
+                                ui.label(RichText::new(presentation_short_time(ts)).small().weak()).on_hover_text(compact_time(ts));
                                 if data["is_error"] == true {
                                     state_badge(ui, "failed");
                                 }
@@ -2831,7 +2840,7 @@ fn message_ui(ui: &mut egui::Ui, id: &str, data: &Value, ts: &str) {
                             for (index, part) in parts.iter().enumerate() {
                                 match part {
                                     TranscriptPart::Audit { title, value } => {
-                                        ui.strong(title);
+                                        crate::theme::strong_label(ui, title);
                                         egui::CollapsingHeader::new("실행 승인 기록")
                                             .id_salt((id, index, "audit"))
                                             .show(ui, |ui| {
@@ -3216,7 +3225,7 @@ impl Panes {
             .and_then(|v| get_value(v, &path))
             .cloned()
             .unwrap_or(Value::Null);
-        ui.strong(label);
+        crate::theme::strong_label(ui, label);
         if body["blob"].is_object() {
             if ui.button(format!("{label} 본문 불러오기")).clicked() {
                 self.load_body(effects, method, path, body);
@@ -3366,7 +3375,7 @@ impl Panes {
                     .striped(true)
                     .show(ui, |ui| {
                         for title in ["시각", "메서드", "상태", "URL", "응답 bytes"] {
-                            ui.strong(title);
+                            crate::theme::strong_label(ui, title);
                         }
                         ui.end_row();
                         for row in rows {
@@ -3463,8 +3472,7 @@ impl Panes {
             }
         }
         ui.separator();
-        ui.checkbox(
-            &mut self.flow.traffic_delete_confirm,
+        crate::theme::labeled_checkbox(ui, &mut self.flow.traffic_delete_confirm,
             "캡처 삭제를 확인합니다 (발견 사항에 고정된 증거는 유지)",
         );
         let pinned = traffic_versions(snapshot, &self.flow.traffic_host);
@@ -3593,8 +3601,7 @@ impl Panes {
         effects: &mut Vec<Effect>,
     ) {
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(
-                &mut self.flow.skill_overwrite,
+            crate::theme::labeled_checkbox(ui, &mut self.flow.skill_overwrite,
                 "ZIP에 포함된 기존 스킬 덮어쓰기 허용",
             );
             if ui.button("스킬 ZIP 가져오기").clicked() {
@@ -3738,14 +3745,14 @@ impl Panes {
                 ("app", "앱"),
             ] {
                 let mut enabled = self.flow.sync_types.iter().any(|v| v == kind);
-                if ui.checkbox(&mut enabled, label).changed() {
+                if crate::theme::labeled_checkbox(ui, &mut enabled, label).changed() {
                     self.flow.sync_types.retain(|v| v != kind);
                     if enabled {
                         self.flow.sync_types.push(kind.into());
                     }
                 }
             }
-            ui.checkbox(&mut self.flow.sync_company, "프로젝트 회사를 생성");
+            crate::theme::labeled_checkbox(ui, &mut self.flow.sync_company, "프로젝트 회사를 생성");
         });
         if ui
             .add_enabled(
@@ -3762,7 +3769,7 @@ impl Panes {
             );
         }
         if let Some(result) = self.projection.get("ui.ssSync") {
-            ui.strong("동기화 결과");
+            crate::theme::strong_label(ui, "동기화 결과");
             for (kind, count) in result["synced"].as_object().into_iter().flatten() {
                 ui.label(format!("{kind}: {count}"));
             }
@@ -3777,7 +3784,7 @@ impl Panes {
             }
         }
         ui.separator();
-        ui.strong("자료 가져오기와 내보내기");
+        crate::theme::strong_label(ui, "자료 가져오기와 내보내기");
         if ui
             .button("스킬 ZIP 파일 가져오기 (기존 항목 덮어쓰기 안 함)")
             .clicked()
@@ -3875,7 +3882,7 @@ impl Panes {
                     for row in rows.into_iter().flatten() {
                         ui.horizontal_wrapped(|ui| {
                             ui.small(presentation_time(text(row, "ts")));
-                            ui.strong(text(row, "level"));
+                            crate::theme::strong_label(ui, text(row, "level"));
                             ui.label(text(row, "tag"));
                             ui.label(text(row, "text"));
                         });
@@ -3961,8 +3968,7 @@ impl Panes {
                     }
                 }
                 ui.separator();
-                ui.checkbox(
-                    &mut self.flow.logs_confirm,
+                crate::theme::labeled_checkbox(ui, &mut self.flow.logs_confirm,
                     "입력한 작업 ID에 속한 LLM 기록 삭제를 확인합니다",
                 );
                 if ui
@@ -4027,7 +4033,7 @@ impl Panes {
             self.projection.remove("ui.downloadFindingTrafficBody");
         }
         if let Some(result) = self.projection.get("ui.findingTraffic").cloned() {
-            ui.strong(format!(
+            crate::theme::strong_label(ui, format!(
                 "증거 버전 {} · 보고서 버전 {}",
                 result["version"], result["report_version"]
             ));
@@ -5888,6 +5894,24 @@ mod lifecycle_presentation_tests {
         assert_eq!(snapshot, original);
     }
     #[test]
+    fn blocked_reason_is_worded_in_korean_only_for_the_sentences_the_service_returns() {
+        // User decision 2026-12-07. The three sentences come from the RPC
+        // `lifecycle_preview`; anything else must reach the user unchanged.
+        for reason in [
+            "Workspace is read-only",
+            "An earlier engine lifetime has no durable cleanup confirmation",
+            "Native host cleanup is unavailable",
+        ] {
+            let shown = blocked_reason_label(reason);
+            assert_ne!(shown, reason);
+            assert!(!shown.is_ascii(), "{reason} must have Korean wording: {shown}");
+        }
+        assert_eq!(
+            blocked_reason_label("Fixture reason the table does not know"),
+            "Fixture reason the table does not know"
+        );
+    }
+    #[test]
     fn local_timestamp_preserves_offset_and_date_boundaries_without_changing_raw_values() {
         let utc = chrono::DateTime::parse_from_rfc3339("2026-10-13T23:30:45Z").unwrap();
         let east = chrono::FixedOffset::east_opt(9 * 3600).unwrap();
@@ -5908,10 +5932,12 @@ mod lifecycle_presentation_tests {
         assert_eq!(presentation_time("not a timestamp"), "not a timestamp");
         assert_eq!(presentation_time(""), "");
         assert_eq!(presentation_short_time("not a timestamp"), "시각 미기록");
+        // 2026-12-07 사용자 결정: 짧은 표기는 현지 시각만 보이고 "· 현지"와
+        // UTC 오프셋은 긴 표기에만 남긴다.
         assert_eq!(
             presentation_short_time("2026-10-13T23:30:45Z"),
             utc.with_timezone(&chrono::Local)
-                .format("%H:%M:%S · 현지")
+                .format("%H:%M:%S")
                 .to_string()
         );
         assert_eq!(
@@ -6369,8 +6395,13 @@ impl Panes {
             .get(&section)
             .map(|b| b.iter().cloned().collect::<Vec<_>>())
             .unwrap_or_default();
+        // The count and the bulk buttons appear once a row is checked. With
+        // nothing checked they were three inert controls above every list,
+        // including an empty one; the row checkboxes still start a selection.
+        let selecting = matches!(section, Section::Chat | Section::Tasks) && !ids.is_empty();
+        if selecting || section == Section::Chat {
         ui.horizontal_wrapped(|ui| {
-            if matches!(section, Section::Chat | Section::Tasks) {
+            if selecting {
                 ui.small(format!("{}개 선택", ids.len()));
                 if ui
                     .add_enabled(!ids.is_empty(), egui::Button::new("선택 해제"))
@@ -6405,6 +6436,7 @@ impl Panes {
                 self.request_conversation_trash();
             }
         });
+        }
         if let Some(message) = self.management.feedback.get("global") {
             ui.add(egui::Label::new(message).wrap());
         }
@@ -6948,13 +6980,13 @@ impl Panes {
                 .max_height(body_height)
                 .auto_shrink([false,true])
                 .show(ui,|ui| {
-            ui.strong(format!("{}개 항목",d.ids.len()));
+            crate::theme::strong_label(ui, format!("{}개 항목",d.ids.len()));
             for name in d.names.iter().take(10){ui.add(egui::Label::new(name).wrap());}
             if d.names.len()>10{ui.small(format!("외 {}개",d.names.len()-10));}
             if d.action==ManagementAction::TaskDelete {
                 ui.label("함께 정리할 자료를 선택하세요. 다른 작업이 참조하는 공유 자료는 보존합니다.");
                 ui.add_enabled_ui(d.action_token.is_none()&&d.preview_token.is_none(),|ui|{
-                    for (value,label) in [(&mut d.options.assets,"전용 자산"),(&mut d.options.findings,"발견 사항"),(&mut d.options.traffic,"전용 트래픽"),(&mut d.options.llm_records,"전용 모델 호출 기록"),(&mut d.options.files,"작업 전용 파일")]{options_changed|=ui.checkbox(value,label).changed();}
+                    for (value,label) in [(&mut d.options.assets,"전용 자산"),(&mut d.options.findings,"발견 사항"),(&mut d.options.traffic,"전용 트래픽"),(&mut d.options.llm_records,"전용 모델 호출 기록"),(&mut d.options.files,"작업 전용 파일")]{options_changed|=crate::theme::labeled_checkbox(ui, value,label).changed();}
                 });
             }
             if let Some(preview)=&d.preview {
@@ -6962,7 +6994,11 @@ impl Panes {
                 if let Some(files)=preview["owned_attachments"].as_array(){ui.label(format!("소유 범위의 디렉터리 후보 {}개",files.len()));ui.collapsing("대상 디렉터리 후보",|ui|{for file in files{ui.add(egui::Label::new(text(file,"relative_path")).wrap());}});}
                 if preview["shared_preserved"].is_object(){ui.collapsing("보존되는 공유 자료",|ui|read_value(ui,&preview["shared_preserved"]));}
                 if let Some(runs)=preview["requires_stop"].as_array(){if !runs.is_empty(){ui.colored_label(ui.visuals().warn_fg_color,if preview["can_apply"]==true {format!("삭제 시 {}개 실행을 자동 중지하고 자원 정리를 확인합니다.",runs.len())}else{format!("{}개 이전 실행의 자원 정리가 미확인 상태입니다. 작업 화면에서 중지·정리 결과를 확인하세요.",runs.len())});}}
-                if let Some(reason)=preview["blocked_reason"].as_str(){ui.add(egui::Label::new(reason).wrap());}
+                if let Some(reason)=preview["blocked_reason"].as_str(){
+                    let shown=blocked_reason_label(reason);
+                    let line=ui.add(egui::Label::new(shown).wrap());
+                    if shown!=reason{line.on_hover_text(reason);}
+                }
                 if d.action==ManagementAction::ForceStop {
                     ui.small("이 앱이 소유한 외부 실행만 대상으로 합니다. 모델 요청은 취소 후 응답 반영을 차단하며 원격 모델 서버를 종료하지 않습니다.");
                 }else{
@@ -6974,7 +7010,7 @@ impl Panes {
             if busy{ui.horizontal(|ui|{ui.spinner();ui.label(if d.action_token.is_some(){"처리 중 · 중복 요청은 보내지 않습니다."}else{"영향과 현재 버전을 확인 중…"});});}
             });
             ui.add_space(4.0);
-            ui.add_enabled_ui(!self.read_only&&!busy&&!d.reload_required,|ui|{ui.checkbox(&mut d.confirmed,"표시한 범위와 자료 영향을 확인했습니다.");});
+            ui.add_enabled_ui(!self.read_only&&!busy&&!d.reload_required,|ui|{crate::theme::labeled_checkbox(ui, &mut d.confirmed,"표시한 범위와 자료 영향을 확인했습니다.");});
             ui.horizontal_wrapped(|ui|{
                 if ui.add_enabled(!busy,egui::Button::new("닫기")).clicked(){close=true;}
                 if ui.add_enabled(!busy,egui::Button::new("다시 확인")).clicked(){reload=true;}
@@ -7101,7 +7137,7 @@ impl Panes {
                 let id = text(&row, "id");
                 ui.push_id(id, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        ui.strong(text(&row, "title"));
+                        crate::theme::strong_label(ui, text(&row, "title"));
                         ui.small(presentation_time(text(&row, "trashed_at")));
                         if ui
                             .add_enabled(!self.read_only, egui::Button::new("복구…"))
@@ -7231,7 +7267,7 @@ impl Panes {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs(1));
         ui.horizontal_wrapped(|ui| {
-            ui.strong("에이전트 모니터");
+            crate::theme::strong_label(ui, "에이전트 모니터");
             if ui.button("실행 상태 새로고침").clicked() {
                 self.request_agent_monitor(true);
             }
@@ -7267,10 +7303,11 @@ impl Panes {
             let rid = text(row, "run_id");
             let tid = text(row, "task_id");
             ui.push_id(("monitor-run", rid), |ui| {
-                egui::Frame::new()
-                    .fill(ui.visuals().faint_bg_color)
-                    .inner_margin(6.0)
-                    .corner_radius(6.0)
+                // Same card as every other surface (fill, outline, radius). The
+                // vertical margin stays at the former 6px: monitor_widget_tests
+                // requires a normal-width run card to stay compact.
+                crate::theme::surface_frame(ui.style())
+                    .inner_margin(egui::Margin::symmetric(10, 6))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.spacing_mut().item_spacing.y = 3.0;
@@ -7317,8 +7354,13 @@ impl Panes {
                             {
                                 ui.small(format!("도구 {} · {}",text(&tool.data,"name"),state_label(text(&tool.data,"state"))));
                             }
-                            ui.small(if row["cleanup_confirmed"]==true { "정리 확인됨" } else { "정리 미확인" });
-                            ui.small(monitor_cleanup(text(row,"cleanup_state")));
+                            // The confirmation flag and the cleanup state are separate
+                            // fields of the monitor row. For a settled run both read
+                            // "정리 확인됨"; draw the state only when it says more.
+                            let confirmed=if row["cleanup_confirmed"]==true { "정리 확인됨" } else { "정리 미확인" };
+                            ui.small(confirmed);
+                            let cleanup=monitor_cleanup(text(row,"cleanup_state"));
+                            if cleanup!=confirmed { ui.small(cleanup); }
                             let busy=self.native_target_busy(rid)||(!tid.is_empty()&&self.native_target_busy(tid));
                             if busy { ui.spinner(); ui.small("중지 요청 중…"); }
                         });
@@ -7336,18 +7378,18 @@ impl Panes {
                     });
             });
         }
+        // The separator divides the list of runs from the selected run. What
+        // follows it (identity, actions, stored results, then the caller's
+        // tabs) all belongs to that one run.
+        ui.separator();
         if let Some(run) = selected {
             ui.horizontal_wrapped(|ui| {
-                if ui.button("선택 실행 상세 새로고침").clicked() {
-                    self.request_monitor_detail(&run.header.id, true);
+                state_badge(ui, text(&run.data, "state"));
+                if let Some(agent) = snapshot.get("agents", text(&run.data, "agent_id")) {
+                    crate::theme::strong_label(ui, display_name(agent));
                 }
-                if self
-                    .management
-                    .monitor_detail_tokens
-                    .contains_key(&run.header.id)
-                {
-                    ui.spinner();
-                }
+                ui.add(egui::Label::new(RichText::new("실행 기록").small()).truncate())
+                    .on_hover_text(&run.header.id);
             });
             let detail = self
                 .management
@@ -7361,8 +7403,33 @@ impl Panes {
             if row.is_none() {
                 self.request_monitor_detail(&run.header.id, false);
             }
-            if let Some(row) = row.as_ref() {
-                ui.horizontal_wrapped(|ui| {
+            // Every action on the selected run sits on one wrapped line. The
+            // conversation button needs only the stored run, so it stays
+            // available while the monitor detail is still loading.
+            ui.horizontal_wrapped(|ui| {
+                let cid = text(&run.data, "conversation_id");
+                if !cid.is_empty()
+                    && ui
+                        .button("실행의 대화 열기")
+                        .on_hover_text("저장된 도구 결과와 출력은 대화 이력에서 확인합니다.")
+                        .clicked()
+                {
+                    effects.push(Effect::Select {
+                        section: Section::Chat,
+                        id: cid.into(),
+                    });
+                }
+                if ui.button("선택 실행 상세 새로고침").clicked() {
+                    self.request_monitor_detail(&run.header.id, true);
+                }
+                if self
+                    .management
+                    .monitor_detail_tokens
+                    .contains_key(&run.header.id)
+                {
+                    ui.spinner();
+                }
+                if let Some(row) = row.as_ref() {
                     let tid = text(row, "task_id");
                     if !tid.is_empty()
                         && ui
@@ -7376,7 +7443,9 @@ impl Panes {
                     {
                         self.stop_native_run(row, true, snapshot);
                     }
-                });
+                }
+            });
+            if let Some(row) = row.as_ref() {
                 if let Some(feedback) = self.management.feedback.get(&run.header.id) {
                     ui.add(egui::Label::new(feedback).wrap());
                 }
@@ -7394,14 +7463,6 @@ impl Panes {
                     });
                     });
                 }
-                let cid = text(&run.data, "conversation_id");
-                if !cid.is_empty() && ui.button("대화에서 도구 결과·출력 확인").clicked()
-                {
-                    effects.push(Effect::Select {
-                        section: Section::Chat,
-                        id: cid.into(),
-                    });
-                }
                 ui.small("저장된 결과는 대화 이력·실행 기록에서 확인하세요. 실행 중 출력의 실시간 표시는 지원하지 않습니다.");
                 if let Some(executions) = row["executions"].as_array() {
                     for execution in executions {
@@ -7410,7 +7471,6 @@ impl Panes {
                 }
             }
         }
-        ui.separator();
     }
 }
 fn monitor_stage(stage: &str) -> &str {
@@ -7872,6 +7932,159 @@ fn monitor_can_force_stop(row: &Value) -> bool {
 mod monitor_widget_tests {
     use super::native_management_tests::{record, snapshot};
     use super::*;
+    fn drawn_texts(out: &egui::FullOutput, label: &str) -> Vec<egui::Rect> {
+        out.shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::epaint::Shape::Text(t) if t.galley.text() == label => {
+                    Some(t.visual_bounding_rect())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+    /// The selected run reads as one block (2026-12-08). A settled run used to
+    /// print "정리 확인됨" twice, once per monitor field, and each action sat on
+    /// its own line with two differently named buttons opening the same
+    /// conversation. An unsettled run must still show both fields, and the one
+    /// remaining conversation button must still select the conversation.
+    #[test]
+    fn selected_run_names_settled_cleanup_once_and_keeps_its_actions_on_one_line() {
+        let agent = record("agents", json!({"key":"worker","name":"Settled worker"}));
+        let conversation = record("conversations", json!({"title":"Settled conversation"}));
+        let run = record(
+            "agent_runs",
+            json!({"state":"completed","agent_id":agent.header.id,"conversation_id":conversation.header.id}),
+        );
+        let s = snapshot(&[agent, conversation.clone(), run.clone()]);
+        let row = |confirmed: bool, cleanup: &str| {
+            json!({"runs":[{"run_id":run.header.id,"agent_id":run.data["agent_id"],"task_id":"","state":"completed","stage":"terminal","heartbeat_at":null,"last_progress_at":null,"cleanup_confirmed":confirmed,"cleanup_state":cleanup,"can_stop":false,"can_force_stop":false,"executions":[]}],"total":1,"has_more":false})
+        };
+        let ctx = egui::Context::default();
+        crate::app::configure(&ctx);
+        let mut panes = Panes::default();
+        panes.set_context(Section::Sessions, Some(&run.header.id));
+        let render = |panes: &mut Panes, effects: &mut Vec<Effect>, events: Vec<egui::Event>| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(900.0, 620.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        egui::ScrollArea::vertical()
+                            .show(ui, |ui| panes.agent_monitor(ui, &s, Some(&run), effects));
+                    });
+                },
+            )
+        };
+        let mut effects = vec![];
+        panes.management.monitor = Some(row(true, "confirmed"));
+        let _ = render(&mut panes, &mut effects, vec![]);
+        let settled = render(&mut panes, &mut effects, vec![]);
+        assert_eq!(
+            drawn_texts(&settled, "정리 확인됨").len(),
+            1,
+            "A settled run names its cleanup state once"
+        );
+        let open = drawn_texts(&settled, "실행의 대화 열기");
+        let refresh = drawn_texts(&settled, "선택 실행 상세 새로고침");
+        assert_eq!((open.len(), refresh.len()), (1, 1));
+        assert!(
+            (open[0].center().y - refresh[0].center().y).abs() < 1.0,
+            "The selected run's actions share one line: {open:?} {refresh:?}"
+        );
+        assert!(drawn_texts(&settled, "대화에서 도구 결과·출력 확인").is_empty());
+        assert!(effects.is_empty(), "Rendering alone selects nothing");
+
+        panes.management.monitor = Some(row(false, "stopping"));
+        let unsettled = render(&mut panes, &mut effects, vec![]);
+        assert_eq!(drawn_texts(&unsettled, "정리 미확인").len(), 1);
+        assert_eq!(
+            drawn_texts(&unsettled, "중지 요청됨").len(),
+            1,
+            "A state that differs from the confirmation flag stays visible"
+        );
+
+        let pos = drawn_texts(&unsettled, "실행의 대화 열기")[0].center();
+        for pressed in [true, false] {
+            let _ = render(
+                &mut panes,
+                &mut effects,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+        assert!(
+            matches!(effects.as_slice(), [Effect::Select { section: Section::Chat, id }] if id == &conversation.header.id),
+            "The conversation button opens the run's conversation"
+        );
+    }
+    /// Bulk selection controls (2026-12-08): the count and the two bulk buttons
+    /// are drawn once a row is checked, not as inert controls above an
+    /// unselected or empty list. The conversation trash entry needs no selection.
+    #[test]
+    fn bulk_selection_controls_appear_only_after_a_row_is_checked() {
+        let task = record("tasks", json!({"name":"Batch task","status":"paused"}));
+        let s = snapshot(&[task.clone()]);
+        let ctx = egui::Context::default();
+        crate::app::configure(&ctx);
+        let mut panes = Panes::default();
+        let texts = |panes: &mut Panes, section: Section| {
+            let out = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(600.0, 400.0),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default()
+                        .show(ctx, |ui| panes.object_batch_toolbar(ui, &s, section));
+                },
+            );
+            out.shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    egui::epaint::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let bulk = |texts: &[String]| {
+            texts
+                .iter()
+                .filter(|t| t.ends_with("개 선택") || matches!(t.as_str(), "선택 해제" | "선택 삭제…" | "선택 영향 보기…"))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        assert!(bulk(&texts(&mut panes, Section::Tasks)).is_empty());
+        let chat = texts(&mut panes, Section::Chat);
+        assert!(bulk(&chat).is_empty());
+        assert!(chat.iter().any(|t| t == "휴지통·복구"));
+        panes
+            .management
+            .batches
+            .entry(Section::Tasks)
+            .or_default()
+            .insert(task.header.id.clone());
+        assert_eq!(
+            bulk(&texts(&mut panes, Section::Tasks)),
+            ["1개 선택", "선택 해제", "선택 삭제…"]
+        );
+    }
     #[test]
     fn paused_task_stop_is_visible_without_a_current_run_and_preserves_cas_and_readonly() {
         let task = record("tasks", json!({"name":"Paused task","status":"paused","paused":true}));
@@ -8263,7 +8476,7 @@ fn execution_disclosure(ui: &mut egui::Ui, run_id: &str, execution: &Value) {
                     ("cleanup_error", "자원 정리 오류"),
                 ] {
                     if !execution[key].is_null() {
-                        ui.strong(label);
+                        crate::theme::strong_label(ui, label);
                         read_value(ui, &execution[key]);
                     }
                 }

@@ -953,7 +953,7 @@ impl Forms {
             crate::theme::toolbar(ui, |ui| {
                 ui.add_enabled(
                     !self.read_only,
-                    egui::Checkbox::new(
+                    crate::theme::checkbox(
                         &mut e.delete_confirm,
                         "이 항목을 삭제하는 것을 확인합니다.",
                     ),
@@ -1241,7 +1241,7 @@ fn agent_panels(
         });
         egui::CollapsingHeader::new("MCP · 스킬 접근 권한").show(ui,|ui|{
             extra_field(ui,e,"visibility",&schema::method("ui.setAgentVisibility"),out,requests,allowed);
-            if let Some(skills)=e.projections.get("ui.skills").and_then(Value::as_array).cloned(){for skill in skills{if let Some(name)=skill["name"].as_str(){let list=e.extras["visibility"]["skill"].as_array_mut();if let Some(list)=list{let mut enabled=list.contains(&json!(name));if ui.add_enabled(allowed.contains("ui.setAgentVisibility"),egui::Checkbox::new(&mut enabled,name)).changed(){list.retain(|v|v!=name);if enabled{list.push(json!(name));}}}}}}
+            if let Some(skills)=e.projections.get("ui.skills").and_then(Value::as_array).cloned(){for skill in skills{if let Some(name)=skill["name"].as_str(){let list=e.extras["visibility"]["skill"].as_array_mut();if let Some(list)=list{let mut enabled=list.contains(&json!(name));if ui.add_enabled(allowed.contains("ui.setAgentVisibility"),crate::theme::checkbox(&mut enabled,name)).changed(){list.retain(|v|v!=name);if enabled{list.push(json!(name));}}}}}}
             if ui.add_enabled(allowed.contains("ui.setAgentVisibility"),egui::Button::new("접근 권한 저장")).clicked(){e.submit("ui.setAgentVisibility",e.extras["visibility"].clone(),allowed,out);}
         });
         if !matches!(key.as_str(),"planner"|"worker"|"mainagent"|"goals") {
@@ -1253,7 +1253,7 @@ fn agent_panels(
             });
         }
         egui::CollapsingHeader::new("도구 바인딩").show(ui,|ui|{
-            let mut pending=None;if let Some(tools)=e.extras["tools"].as_array_mut(){for tool in tools{let mut enabled=tool["agents"].as_array().is_some_and(|a|a.contains(&json!(key)));ui.horizontal_wrapped(|ui|{if ui.add_enabled(allowed.contains("ui.saveTool"),egui::Checkbox::new(&mut enabled,tool["key"].as_str().unwrap_or("도구"))).changed(){let agents=tool["agents"].as_array_mut();if let Some(agents)=agents{agents.retain(|v|v!=&key);if enabled{agents.push(json!(key));}}}if ui.add_enabled(allowed.contains("ui.saveTool"),egui::Button::new("바인딩 저장")).clicked(){pending=Some(json!({"key":tool["key"],"patch":{"description":tool["description"],"enabled":tool["enabled"],"schema":tool["schema"],"agents":tool["agents"]}}));}});}}
+            let mut pending=None;if let Some(tools)=e.extras["tools"].as_array_mut(){for tool in tools{let mut enabled=tool["agents"].as_array().is_some_and(|a|a.contains(&json!(key)));ui.horizontal_wrapped(|ui|{if ui.add_enabled(allowed.contains("ui.saveTool"),crate::theme::checkbox(&mut enabled,tool["key"].as_str().unwrap_or("도구"))).changed(){let agents=tool["agents"].as_array_mut();if let Some(agents)=agents{agents.retain(|v|v!=&key);if enabled{agents.push(json!(key));}}}if ui.add_enabled(allowed.contains("ui.saveTool"),egui::Button::new("바인딩 저장")).clicked(){pending=Some(json!({"key":tool["key"],"patch":{"description":tool["description"],"enabled":tool["enabled"],"schema":tool["schema"],"agents":tool["agents"]}}));}});}}
             if let Some(p)=pending{e.submit("ui.saveTool",p,allowed,out);}
         });
     });
@@ -1276,7 +1276,7 @@ fn skill_files(
         for file in files {let name=file.as_str().or_else(||file["path"].as_str()).or_else(||file["name"].as_str()).unwrap_or("");if !name.is_empty()&&ui.add_enabled(!e.busy&&!e.conflict&&!e.file_loading,egui::Button::selectable(e.file==name,name)).clicked(){selected=Some(name.to_owned());}}
         if let Some(file)=selected{if e.file_content!=e.file_original{e.file_target=Some(file);}else{load_skill_file(e,file,requests);}}
         if let Some(target)=e.file_target.clone(){ui.colored_label(ui.visuals().warn_fg_color,"현재 파일에 미저장 변경 사항이 있습니다.");ui.horizontal_wrapped(|ui|{if ui.button("변경 사항을 버리고 다른 파일 열기").clicked(){e.file_target=None;load_skill_file(e,target,requests);}if ui.button("현재 파일 유지").clicked(){e.file_target=None;}});}
-        ui.horizontal_wrapped(|ui|{ui.label("새 파일 경로");ui.add_enabled(allowed.contains("ui.writeSkillFile"),egui::TextEdit::singleline(&mut e.new_file));if ui.add_enabled(allowed.contains("ui.writeSkillFile")&&!e.busy&&!e.conflict&&e.file_content==e.file_original,egui::Button::new("새 파일 편집")).clicked(){let path=e.new_file.trim().replace('\\',"/");if !path.is_empty()&&!path.starts_with('/')&&!path.contains(':')&&!path.split('/').any(|p|p==".."||p.is_empty()){e.file=path;e.file_create=true;e.file_token+=1;e.file_loading=false;e.file_revision=None;e.file_content.clear();e.file_original.clear();}else{e.error=Some("스킬 안의 상대 파일 경로를 입력하세요.".into());}}});
+        ui.horizontal_wrapped(|ui|{ui.label("새 파일 경로");ui.add_enabled(allowed.contains("ui.writeSkillFile"),crate::theme::line_edit(ui, &mut e.new_file));if ui.add_enabled(allowed.contains("ui.writeSkillFile")&&!e.busy&&!e.conflict&&e.file_content==e.file_original,egui::Button::new("새 파일 편집")).clicked(){let path=e.new_file.trim().replace('\\',"/");if !path.is_empty()&&!path.starts_with('/')&&!path.contains(':')&&!path.split('/').any(|p|p==".."||p.is_empty()){e.file=path;e.file_create=true;e.file_token+=1;e.file_loading=false;e.file_revision=None;e.file_content.clear();e.file_original.clear();}else{e.error=Some("스킬 안의 상대 파일 경로를 입력하세요.".into());}}});
         if e.file_loading{ui.spinner();return;}
         if !e.file.is_empty(){ui.label(&e.file);ui.add_enabled_ui(allowed.contains("ui.writeSkillFile")&&!e.busy&&!e.conflict,|ui|{ui.add(egui::TextEdit::multiline(&mut e.file_content).desired_rows(14).desired_width(f32::INFINITY));});
             // File revision is sent outside Source RPC params by the native service.
@@ -1466,7 +1466,10 @@ mod tests {
             .iter()
             .find_map(|shape| {
                 if let egui::epaint::Shape::Text(text) = &shape.shape {
-                    (text.galley.text() == "prompt · 저장 본문 조회")
+                    // 2026-12-07 사용자 결정(D4): 필드 키 `prompt`는 표시 이름
+                    // "프롬프트"로 보인다. 버튼을 찾는 문자열만 바뀌었고, 누를 수
+                    // 있어야 한다는 이 시험의 조건은 그대로다.
+                    (text.galley.text() == "프롬프트 · 저장 본문 조회")
                         .then(|| text.visual_bounding_rect().center())
                 } else {
                     None

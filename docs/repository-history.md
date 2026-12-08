@@ -1,5 +1,7 @@
 # 저장소와 개발 이력
 
+2026-12-07 원본 Go/Web checkout을 Rust 개발 작업 폴더 밖의 독립 위치로 옮겼다. Git 이력과 번역을 포함한 미커밋 변경은 보존했으며 Rust 개발 루트·원격·배포 파일은 유지했다. 현재 기준과 검증 결과는 [원본과 재구축본의 분리 관리](repository-separation.md)를 따른다. 아래 과거 기록의 경로는 당시 배치를 나타낸다.
+
 2026-10-15, 저장소 분리 후 사용자가 기존 이력을 GitHub에서 제거하도록 요청했다. 기존 `ARTEX-Desktop-History`를 삭제하고 GitHub에는 현재 `ARTEX-Desktop`만 보존했다. 현재 저장소는 2026-10-15에 공개로 전환했다.
 
 - [ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop): 정리한 현재 소스와 이후 개발. 기본 브랜치는 main이며 초기 root commit은 `34ad9fffffdaee951b9e024155b17b4511196b34`이다. 과거 개발 commit·브랜치·`preview.1` 태그를 가져오지 않았다.

@@ -140,7 +140,10 @@ fn pool_ui(f:&mut Fixture,names:&[&str],failed:Option<&str>) {
         assert_eq!(row["fails"],if failed==Some(name){1}else{0});
         let state=if failed==Some(name){"degraded"}else{"ok"};assert_eq!(row["state"],state);
         let label=format!("항목 {}",index+1);f.click_visible(&label);
-        open_scalar(f,"이름",name);open_scalar(f,"fails",if failed==Some(name){"1"}else{"0"});open_scalar(f,"state",state);
+        open_scalar(f,"이름",name);open_scalar(f,"fails",if failed==Some(name){"1"}else{"0"});
+        // 2026-12-07 사용자 결정(D4): 결과 머리글도 양식과 같은 표시 이름 표를 쓰므로
+        // `state` 키는 "상태"로 보인다. 저장된 결과의 키와 값(`row["state"]`)은 위에서 그대로 검사한다.
+        open_scalar(f,"상태",state);
         assert_drawer(f,&[name,"fails",state]);
         // Close this actual row before opening the next so identical field
         // headings cannot select another profile's result.

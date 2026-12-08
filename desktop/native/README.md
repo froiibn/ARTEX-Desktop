@@ -77,7 +77,7 @@ UI와 객체 저장은 Rust 채널과 읽기 전용 스냅샷으로 연결한다
 
 81개 도구의 Rust 실행·권한·결과 처리 경로를 유지한다. Nmap, Python, 셸, 사용자가 설정한 MCP 프로그램 등의 외부 도구는 필요할 때 별도 프로세스가 된다. 이 도구들을 Rust로 다시 작성한 것은 아니다. 해당 도구를 쓰려면 OS에 도구와 필요한 권한이 있어야 한다.
 
-한글 글꼴은 OFL의 Noto Sans KR을 실행 파일에 포함했다. 출처와 라이선스는 `assets/fonts/PROVENANCE.md`, `assets/fonts/OFL.txt`에 기록했다.
+한글 글꼴은 OFL의 Noto Sans KR 본문용(weight 400)과 제목용(weight 600) 두 벌을 실행 파일에 포함했다. 출처와 라이선스는 `assets/fonts/PROVENANCE.md`, `assets/fonts/OFL.txt`에 기록했다.
 
 Windows에서 개발·검증 중이다. macOS와 Arch Linux는 플랫폼 코드와 UI 의존성을 준비했으나 실제 호스트에서 빌드·운영 검증하기 전까지 실행 성공을 보장하지 않는다. 새 구현 검증 결과와 원본 기능 차이는 [STATUS.md](STATUS.md), [UI-PARITY.md](UI-PARITY.md), [PARITY.md](PARITY.md)를 기준으로 확인한다. 이전 Tauri의 테스트 수를 새 UI 검증 결과로 합산하지 않는다.
 

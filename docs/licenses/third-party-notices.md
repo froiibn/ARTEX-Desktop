@@ -36,7 +36,7 @@ Norma v0.4.3의 tag `320ae32989da97dd91469bb89164cbfe87d83d5d`에는 라이선�
 
 ## Noto Sans KR 글꼴
 
-`desktop/native/assets/fonts`의 Noto Sans KR은 SIL Open Font License 1.1을 따른다. [OFL 원문](../../desktop/native/assets/fonts/OFL.txt)과 [출처·정적 weight-400 변형 기록](../../desktop/native/assets/fonts/PROVENANCE.md)을 보존한다. 글꼴은 별도 라이선스를 유지하며 프로젝트의 AGPL로 대체하지 않는다.
+`desktop/native/assets/fonts`의 Noto Sans KR은 SIL Open Font License 1.1을 따른다. [OFL 원문](../../desktop/native/assets/fonts/OFL.txt)과 [출처·정적 weight-400·600 변형 기록](../../desktop/native/assets/fonts/PROVENANCE.md)을 보존한다. 글꼴은 별도 라이선스를 유지하며 프로젝트의 AGPL로 대체하지 않는다.
 
 ## Rust 의존성과 기본 UI 글꼴
 

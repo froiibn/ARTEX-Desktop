@@ -129,7 +129,7 @@ project.json은 작업 공간 ID·표시 이름·형식 버전을 포함하며 �
 | steer_work | 실행 중 의도를 지정한 SteeringMessage로 수정 지시를 전달한다. 실행 세대를 대조하고 다음 도구 호출 전에 처리한다. |
 | 보고서 에이전트와 도구 완료 트리거 | 기존 트리거 조건·병합·병렬 정책을 유지하고 확정된 발견 ID와 증거 버전을 전달한다. |
 
-조회 범위의 기준은 [직접 원본 작업 조회](../../original/db/exploration_sources.go), [정보 상속 계약 테스트](../../original/agent/blackboard_inheritance_test.go), [작업 지정 도구](../../original/server/orchestration.go), [실행 알림](../../original/server/manager.go), [워커 수정 지시](../../original/server/engine.go)다. 이 경로를 기능 계약과 Rust 비교 시나리오에 매핑한다.
+조회 범위의 기준은 직접 원본 작업 조회(`original:db/exploration_sources.go`), 정보 상속 계약 테스트(`original:agent/blackboard_inheritance_test.go`), 작업 지정 도구(`original:server/orchestration.go`), 실행 알림(`original:server/manager.go`), 워커 수정 지시(`original:server/engine.go`)다. 이 경로를 기능 계약과 Rust 비교 시나리오에 매핑한다.
 
 기존 배치 도구의 항목별 ids·errors와 부분 성공 응답을 유지한다. 잘못된 항목은 객체를 만들지 않으며, 성공 항목의 객체·관계·필수 이벤트만 논리 변경으로 확정한다. 여러 항목을 묶는 저장 최적화가 도구의 성공·실패 계약을 바꾸지 않게 한다.
 

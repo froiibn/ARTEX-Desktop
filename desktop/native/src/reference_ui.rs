@@ -20,9 +20,20 @@ impl NativeApp {
                     let title = conversation
                         .map(display_name)
                         .unwrap_or_else(|| "새 대화".into());
-                    ui.add_sized(
-                        [(ui.available_width() - 130.0).max(80.0), 30.0],
-                        egui::Label::new(RichText::new(title).size(20.0).strong()).truncate(),
+                    // Left-aligned like every other page title (`add_sized`
+                    // centered it). The reserved width is unchanged, so the
+                    // buttons keep their place at the right edge.
+                    let size = egui::vec2((ui.available_width() - 130.0).max(80.0), 30.0);
+                    ui.allocate_ui_with_layout(
+                        size,
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.set_min_size(size);
+                            ui.add(
+                                egui::Label::new(crate::theme::strong_text(ui, title, crate::theme::TEXT_HEADING))
+                                    .truncate(),
+                            );
+                        },
                     );
                     if conversation.is_some() && theme::secondary_button(ui, "상세").clicked() {
                         self.set_details_open(!self.details_open());
@@ -219,8 +230,13 @@ impl NativeApp {
         });
     }
     pub(crate) fn draw_reference_navigation(&mut self, ctx: &egui::Context) {
-        let home = self.project_home || self.section == Section::Overview;
         let view = self.handle.view();
+        // The project library replaces the section list only while the library
+        // itself is on screen. The overview of an open project is a section
+        // like the others, so it keeps the section list and the project
+        // switcher (user decision, 2026-12-08). Without an open project the
+        // earlier rule is preserved unchanged.
+        let home = self.project_home || (view.is_none() && self.section == Section::Overview);
         let busy = !self.workspace_choices_enabled();
         let projects = self.projects.clone();
         let current = view.as_ref().map(|v| v.workspace.root.clone());
@@ -304,7 +320,7 @@ impl NativeApp {
                         } else {
                             ui.horizontal(|ui| {
                                 theme::icon(ui, Icon::Workspace, 24.0);
-                                ui.label(RichText::new("ARTEX").size(20.0).strong());
+                                ui.label(crate::theme::strong_text(ui, "ARTEX", crate::theme::TEXT_SECTION));
                             });
                             ui.add_space(16.0);
                             ui.small("프로젝트");
@@ -451,7 +467,7 @@ impl NativeApp {
             .show(ctx, |ui| {
                 theme::reference_content(ui);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(self.section.label()).size(18.0).strong());
+                    ui.label(crate::theme::strong_text(ui, self.section.label(), crate::theme::TEXT_SECTION));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .add_enabled_ui(!read_only, |ui| theme::primary_button(ui, "＋"))

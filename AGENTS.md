@@ -16,7 +16,7 @@
 | LLM·네트워크 | `desktop/crates/runtime`과 호스트의 Reqwest/Tokio 기반 경로. 공급자별 요청 인코딩·JSON/SSE 디코딩·취소·사용량 기록을 함께 확인한다. |
 | OS·외부 도구 | `desktop/crates/host`, `platform`의 프로세스·PTY·MCP·트래픽·자격 증명·파일 경계. Python/Nmap/셸/사용자 MCP 등은 필요한 경우 감독되는 외부 프로그램으로 실행한다. |
 | 데이터 이전 | `desktop/crates/importer`, `migrate`. PostgreSQL 등 기존 데이터와 v1 파일 저장소를 이전한다. 기본 업무 저장은 앱에 번들된 SQLite이며 별도 DB 서버를 설치하지 않는다. |
-| 계약·원본 비교 | `desktop/contracts`, `docs/contracts`, `scripts/source-layout.mjs`, `scripts/validate-desktop-contracts.mjs`. 원본 위치는 기본 `../original`, 변경 시 `ARTEX_ORIGINAL_ROOT`를 사용한다. |
+| 계약·원본 비교 | `desktop/contracts`, `docs/contracts`, `scripts/source-layout.mjs`, `scripts/validate-desktop-contracts.mjs`. 원본은 이 저장소 밖의 독립 checkout으로 관리하고 비교 시 `ARTEX_ORIGINAL_ROOT`로 지정한다. 스크립트의 `../original` 기본값은 기존 배치와의 호환용이다. |
 | 개발·배포 보조 | Node.js는 원본 계약·프롬프트 비교용, Python·PowerShell은 검증·고지 수집·Windows 패키징용이다. 이 도구들을 제품 UI의 실행 의존성으로 추가하지 않는다. |
 
 제반사항:
@@ -26,6 +26,7 @@
 - 기본 앱 실행에 Go·Node/npm·WebView·Docker·PostgreSQL 서버를 요구하지 않는다. 외부 도구를 사용할 때의 프로그램·권한·설정 요구는 해당 기능에서 별도로 다룬다.
 - 사용자 작업 공간, 앱 프로필, OS 비밀 저장소, 실행 중인 사용자 앱은 개발용 fixture와 분리한다. API 키·실제 작업 데이터·개인 경로가 소스·시험 로그·배포물에 섞이지 않게 한다.
 - 일반 빌드는 원본 저장소 없이 동작해야 한다. 원본은 비교 기준이며 수정 대상으로 삼지 않는다. 생성기는 계약 파일을 다시 쓰므로 읽기 전용 검증에 실행하지 않는다.
+- 원본과 재구축본의 Git 루트·이력·원격·작업 변경을 독립적으로 유지한다. 원본을 재구축본에 중첩·복사·submodule 등록하거나 과거 이력을 합치지 않는다. 원본 비교 경로는 환경 변수로 전달하고 개발 PC의 절대 경로를 제품 코드에 넣지 않는다. [분리 관리 안내](docs/repository-separation.md)를 따른다.
 - AGPL 및 원작자·재사용 리소스·배포 고지의 기존 처리를 유지한다. 의존성 변경은 해당 라이선스·패키징 입력에 미치는 영향도 확인한다.
 
 ## 2. 모든 판단은 코드베이스로 확인

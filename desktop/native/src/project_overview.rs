@@ -87,7 +87,7 @@ impl ProjectUi {
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             theme::icon(ui, Icon::Workspace, 30.0);
-            ui.label(RichText::new(title).size(30.0).strong());
+            ui.label(crate::theme::strong_text(ui, title, crate::theme::TEXT_PAGE));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if theme::primary_button(ui, "＋ 분석 대상").clicked() {
                     effects.push(Effect::Select {
@@ -141,7 +141,7 @@ impl ProjectUi {
                 column.horizontal(|ui| {
                     theme::icon(ui, icon, 22.0);
                     ui.label(RichText::new(label).color(theme::muted(ui)));
-                    ui.label(RichText::new(count.to_string()).size(25.0).strong());
+                    ui.label(crate::theme::strong_text(ui, count.to_string(), crate::theme::TEXT_STAT));
                 });
             }
         });
@@ -182,7 +182,7 @@ impl ProjectUi {
         theme::surface_frame(ui.style()).show(ui, |ui| {
             ui.set_width((width - 34.0).max(1.0));
             ui.set_min_height(300.0);
-            theme::panel_header(ui, "분석 대상", Icon::Workspace, |_| {});
+            theme::panel_header(ui, "분석 대상", Icon::Target, |_| {});
             theme::outlined_input(ui, &mut self.overview_query, "대상 검색 (도메인 또는 IP)");
             ui.add_space(8.0);
             let query = self.overview_query.to_lowercase();
@@ -368,16 +368,36 @@ impl ProjectUi {
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let width = (ui.available_width() - 108.0).max(40.0);
+                            // Bounded child: the title truncates before the time
+                            // column, and min_size keeps the whole cell clickable.
+                            // egui aligns button text by the layout, so a top-down
+                            // child starts the text at the left edge like other lists.
                             clicked = ui
-                                .add_sized(
-                                    [width, 32.0],
-                                    egui::Button::new(display_name(conversation))
-                                        .frame(false)
-                                        .truncate(),
+                                .allocate_ui_with_layout(
+                                    egui::vec2(width, 32.0),
+                                    Layout::top_down(Align::Min),
+                                    |ui| {
+                                        ui.add(
+                                            egui::Button::new(display_name(conversation))
+                                                .frame(false)
+                                                .truncate()
+                                                .min_size(egui::vec2(width, 32.0)),
+                                        )
+                                    },
                                 )
+                                .inner
                                 .on_hover_text(display_name(conversation))
                                 .clicked();
-                            ui.small(short_time(&conversation.header.created_at));
+                            // The time takes the rest of the row and sits at its
+                            // right edge, so the row frame reaches the card edge
+                            // under the header button instead of stopping short.
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.label(
+                                    egui::RichText::new(short_time(&conversation.header.created_at))
+                                        .small()
+                                        .weak(),
+                                );
+                            });
                         });
                     });
                 if clicked {

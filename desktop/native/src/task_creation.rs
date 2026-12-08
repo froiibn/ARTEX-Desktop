@@ -181,7 +181,7 @@ impl Panes {
             });
         }
         crate::theme::field_row(ui, "이름", |ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.title).desired_width(f32::INFINITY));
+            ui.add(crate::theme::line_edit(ui, &mut self.title).desired_width(f32::INFINITY));
         });
         multiline(ui, "설명", &mut self.description, 3);
         multiline(ui, "목표와 허용 범위", &mut self.goal, 4);
@@ -206,7 +206,7 @@ impl Panes {
                     }
                 });
         });
-        ui.strong("모델 실행 순서");
+        crate::theme::strong_label(ui, "모델 실행 순서");
         unavailable_selections(ui, &mut self.selected_profiles, "모델", |id| {
             snapshot.get("llm_profiles", id).is_none()
         });
@@ -257,28 +257,27 @@ impl Panes {
         });
         ui.collapsing("실행 옵션", |ui| {
             crate::theme::field_row(ui, "제한 시간 (초, 0 = 무제한)", |ui| {
-                ui.text_edit_singleline(&mut self.creation.timeout);
+                ui.add(crate::theme::line_edit(ui, &mut self.creation.timeout));
             });
             crate::theme::field_row(ui, "계획 주기 (초, 0 = 기본값)", |ui| {
-                ui.text_edit_singleline(&mut self.creation.heartbeat);
+                ui.add(crate::theme::line_edit(ui, &mut self.creation.heartbeat));
             });
-            ui.checkbox(
-                &mut self.creation.seed_first_intent,
+            crate::theme::labeled_checkbox(ui, &mut self.creation.seed_first_intent,
                 "생성할 때 최초 의도를 바로 준비",
             );
-            ui.checkbox(&mut self.creation.coverage, "자산 커버리지 기능 사용");
+            crate::theme::labeled_checkbox(ui, &mut self.creation.coverage, "자산 커버리지 기능 사용");
         });
         ui.collapsing("작업 전용 자산 차단·허용 규칙", |ui| {
             let mut remove = None;
             for (i, rule) in self.creation.rules.iter_mut().enumerate() {
                 ui.push_id(i, |ui| { ui.group(|ui| {
                     let mut enabled = rule["enabled"].as_bool().unwrap_or(false);
-                    ui.checkbox(&mut enabled, "규칙 사용"); rule["enabled"] = json!(enabled);
+                    crate::theme::labeled_checkbox(ui, &mut enabled, "규칙 사용"); rule["enabled"] = json!(enabled);
                     choice(ui, rule, "action", "동작", &["block", "allow"]);
                     choice(ui, rule, "kind", "일치 방식", &["exact_domain","exact_ip","exact_url","cidr","fuzzy_domain","fuzzy_ip","fuzzy_url"]);
                     for (field, label) in [("pattern", "대상 패턴"), ("note", "메모")] {
                         let mut value = text(rule, field).to_owned();
-                        crate::theme::field_row(ui, label, |ui| { ui.text_edit_singleline(&mut value); });
+                        crate::theme::field_row(ui, label, |ui| { ui.add(crate::theme::line_edit(ui, &mut value)); });
                         rule[field] = json!(value);
                     }
                     if ui.button("규칙 삭제").clicked() { remove = Some(i); }
@@ -304,7 +303,7 @@ impl Panes {
 }
 fn selection(ui: &mut Ui, ids: &mut Vec<String>, row: &Record) {
     let mut checked = ids.contains(&row.header.id);
-    if ui.checkbox(&mut checked, display_name(row)).changed() {
+    if crate::theme::labeled_checkbox(ui, &mut checked, display_name(row)).changed() {
         if checked {
             ids.push(row.header.id.clone());
         } else {

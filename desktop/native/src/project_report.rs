@@ -11,9 +11,7 @@ impl ProjectUi {
         effects: &mut Vec<Effect>,
     ) {
         ui.label(
-            egui::RichText::new("발견 사항과 개선 우선순위")
-                .size(21.0)
-                .strong(),
+            crate::theme::strong_text(ui, "발견 사항과 개선 우선순위", crate::theme::TEXT_SECTION),
         );
         let findings = source["findings"]
             .as_array()
@@ -28,7 +26,7 @@ impl ProjectUi {
             }
             let space=(ui.available_width()-16.0).max(1.0);
             let widths=[space*0.18,space*0.44,space*0.38];
-            super::overview::cells(ui,&widths,28.0,|i,ui| {ui.strong(["위험도","발견 사항","개선안"][i]);});
+            super::overview::cells(ui,&widths,28.0,|i,ui| {crate::theme::strong_label(ui, ["위험도","발견 사항","개선안"][i]);});
             ui.separator();
             for (index,item) in findings.iter().enumerate() {
                 ui.push_id((&report.header.id,"captured-finding",index),|ui| {
@@ -73,7 +71,7 @@ impl ProjectUi {
             }
         });
         ui.add_space(18.0);
-        ui.label(egui::RichText::new("검사 내역").size(21.0).strong());
+        ui.label(crate::theme::strong_text(ui, "검사 내역", crate::theme::TEXT_SECTION));
         let observations = source["observations"]
             .as_array()
             .map(Vec::as_slice)
@@ -94,7 +92,7 @@ impl ProjectUi {
                 let space = (ui.available_width() - 16.0).max(1.0);
                 let widths = [space * 0.40, space * 0.22, space * 0.38];
                 super::overview::cells(ui, &widths, 28.0, |i, ui| {
-                    ui.strong(["검사 항목", "결과", "확인 범위"][i]);
+                    crate::theme::strong_label(ui, ["검사 항목", "결과", "확인 범위"][i]);
                 });
                 ui.separator();
                 for observation in &checks {

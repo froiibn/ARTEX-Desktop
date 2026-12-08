@@ -1,0 +1,62 @@
+{
+  "format_version": 1,
+  "version": "0.2.3",
+  "date_kst": "2026-12-08",
+  "source_base_commit": "0334116d80bfd9cceebf956ab6687af4c194b6b4",
+  "passed": true,
+  "native_verification_id": "79dd15df16ab4747b8fbadf4bd5e24ea",
+  "native_verification_sha256": "f5a0491f7a0acfa6800afbb3be15adb8857c4b2dfe725272a4b271a56fbc4303",
+  "verified_source_input_count": 287,
+  "source_input_manifest_sha256": "68f2e6dcc857fcd4328cdfeeb86320076f54dc0bed9169d8c2c4a0ba6f304b8c",
+  "suites": {
+    "native-core": {
+      "passed": 45,
+      "failed": 0,
+      "ignored": 0
+    },
+    "native-host": {
+      "passed": 82,
+      "failed": 0,
+      "ignored": 0
+    },
+    "native-ui": {
+      "passed": 321,
+      "failed": 0,
+      "ignored": 2
+    },
+    "shared-regression": {
+      "passed": 504,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "parallel_test_threads": 1,
+  "separate_explicit_environment_tests": {
+    "passed": 2,
+    "failed": 0,
+    "cases": [
+      "loopback notification test/retry/read-only reopen",
+      "real DX12 GPU rejection and OS WARP fallback"
+    ],
+    "log_sha256": "e266c50e94f1c5915b146ee267b834a49f5f715e02dc224ddf9699c986495b8f"
+  },
+  "release_script_tests": {
+    "passed": 16,
+    "log_sha256": "a7bab059ccce8f24b8faea1f21cd5fc9b075a969eb6572208cf2a4c5c3b49dcd"
+  },
+  "actual_window": {
+    "orderly_shutdown": true,
+    "exit_code": 0,
+    "rendered_section_count": 24,
+    "second_launch_handoff_verified": true,
+    "executable_and_window_icons_verified": true,
+    "auto_and_software_home_and_project_verified": true
+  },
+  "distribution_proof": "Pre-package source verification. package.ps1 and create-release.py require additional passing evidence and bind the final clean commit, optimized executable, source archive, notices and checksums in BUILD-INFO.json.",
+  "limits": [
+    "Windows x64 GNU isolated fixtures and this host GPU/WARP only",
+    "No physical macOS/Arch, every VM, commercial model or arbitrary external-tool qualification",
+    "Suite counts describe executions; shared host tests also occur in the native-host suite.",
+    "Hover text and the bulk-selection row after checking a row are covered by layer tests, not by an actual-window observation."
+  ]
+}

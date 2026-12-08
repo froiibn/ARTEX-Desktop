@@ -1,4 +1,5 @@
-//! Neutral desktop tokens shared by every native pane. Font installation stays with the app.
+//! Neutral desktop tokens shared by every native pane, including the embedded
+//! fonts: `fonts()` is the app's base definition and `apply` adds the title weight.
 //! All symbols below are drawn shapes, independent of pictogram font coverage.
 use eframe::egui::{
     self, Color32, CornerRadius, FontFamily, FontId, Frame, InnerResponse, Margin, Painter, Rect,
@@ -13,6 +14,13 @@ pub struct Palette {
     pub text: Color32,
     pub muted: Color32,
     pub border: Color32,
+    /// Outline of editable controls (inputs, outlined buttons). Stronger than
+    /// `border`, which only separates passive regions and cards.
+    pub control: Color32,
+    /// Fill of text inputs: a well darker than every surface it can sit on.
+    pub input: Color32,
+    /// Idle scroll handle. Text-colored handles outweighed the content.
+    pub scroll: Color32,
     pub accent: Color32,
     pub selection: Color32,
     pub selection_text: Color32,
@@ -29,14 +37,20 @@ pub fn palette(dark: bool) -> Palette {
             // Approved dark-gray concept: structural colors are achromatic;
             // only semantic success/warning/error carry hue. Primary actions
             // have their own fill/text so selected rows retain white text.
+            // Lightness steps: input 26 < panel 29 < window 36 < surface 50.
+            // Cards and wells must stay distinguishable from the window without
+            // relying on their 1px outline alone.
             window: Color32::from_gray(36),
             panel: Color32::from_gray(29),
-            surface: Color32::from_gray(45),
+            surface: Color32::from_gray(50),
             text: Color32::from_rgb(238, 238, 236),
             muted: Color32::from_gray(168),
             border: Color32::from_gray(65),
+            control: Color32::from_gray(84),
+            input: Color32::from_gray(26),
+            scroll: Color32::from_gray(84),
             accent: Color32::from_gray(222),
-            selection: Color32::from_gray(65),
+            selection: Color32::from_gray(70),
             selection_text: Color32::from_rgb(238, 238, 236),
             primary: Color32::from_rgb(222, 222, 219),
             primary_text: Color32::from_gray(32),
@@ -52,6 +66,9 @@ pub fn palette(dark: bool) -> Palette {
             text: Color32::from_rgb(32, 41, 54),
             muted: Color32::from_rgb(82, 96, 114),
             border: Color32::from_rgb(187, 198, 214),
+            control: Color32::from_rgb(146, 160, 180),
+            input: Color32::WHITE,
+            scroll: Color32::from_rgb(176, 187, 203),
             accent: Color32::from_rgb(31, 91, 163),
             selection: Color32::from_rgb(36, 94, 167),
             selection_text: Color32::WHITE,
@@ -64,9 +81,182 @@ pub fn palette(dark: bool) -> Palette {
     }
 }
 
+// Type scale in logical points. Body/Button/Small stay in `configure`; these
+// are the only title sizes, so screens cannot drift into one-off values.
+/// Title of the screen's subject: project, target.
+pub const TEXT_PAGE: f32 = 26.0;
+/// Title of a document inside a page, such as a published report.
+pub const TEXT_TITLE: f32 = 22.0;
+/// `TextStyle::Heading`: legacy screen headings and the chat title.
+pub const TEXT_HEADING: f32 = 20.0;
+/// Card, list and report-section headers.
+pub const TEXT_SECTION: f32 = 18.0;
+/// Summary counters.
+pub const TEXT_STAT: f32 = 24.0;
+
+/// Named family holding the weight-600 face. egui cannot synthesize weight and
+/// `RichText::strong` only recolors, so titles need a real second face.
+const STRONG_FAMILY: &str = "artex-strong";
+const STRONG_FACE: &str = "korean-strong";
+
+fn strong_family() -> FontFamily {
+    FontFamily::Name(STRONG_FAMILY.into())
+}
+
+/// Base font definitions of the app: Korean coverage first in the proportional
+/// family and as a monospace fallback. The strong family lists the same
+/// fallbacks, so symbols and emoji in a title resolve as they do in body
+/// text; `apply` puts the weight-600 face in front of them.
+pub fn fonts() -> egui::FontDefinitions {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "korean".into(),
+        egui::FontData::from_static(include_bytes!("../assets/fonts/NotoSansKR-Regular.ttf"))
+            .into(),
+    );
+    fonts
+        .families
+        .entry(FontFamily::Proportional)
+        .or_default()
+        .insert(0, "korean".into());
+    fonts
+        .families
+        .entry(FontFamily::Monospace)
+        .or_default()
+        .push("korean".into());
+    let fallbacks = fonts.families[&FontFamily::Proportional].clone();
+    fonts.families.insert(strong_family(), fallbacks);
+    fonts
+}
+
+/// Title text in the weight-600 face. A context that never ran `apply` has no
+/// such family and egui panics on an unbound name, so those fall back to the
+/// regular face instead of failing to draw.
+pub fn strong_text(ui: &Ui, text: impl Into<String>, size: f32) -> egui::RichText {
+    let family = strong_family();
+    let bound = ui.fonts(|fonts| fonts.definitions().families.contains_key(&family));
+    egui::RichText::new(text)
+        .font(FontId::new(
+            size,
+            if bound { family } else { FontFamily::Proportional },
+        ))
+        .strong()
+}
+
+/// Emphasis in the weight-600 face at the text's own size and color.
+/// `RichText::strong` alone only switches to `strong_text_color`, which equals
+/// the body color in both palettes, so emphasized labels looked like body text.
+pub fn strong(ui: &Ui, text: impl Into<egui::RichText>) -> egui::RichText {
+    let family = strong_family();
+    let text = text.into().strong();
+    if ui.fonts(|fonts| fonts.definitions().families.contains_key(&family)) {
+        text.family(family)
+    } else {
+        text
+    }
+}
+
+/// Drop-in for `Ui::strong` with a visible weight difference.
+pub fn strong_label(ui: &mut Ui, text: impl Into<egui::RichText>) -> Response {
+    let text = strong(ui, text);
+    ui.label(text)
+}
+
+/// Field caption above a value: small and muted, so the value below it is
+/// what the eye lands on.
+pub fn caption(ui: &mut Ui, text: impl Into<String>) -> Response {
+    let color = muted(ui);
+    ui.label(egui::RichText::new(text).small().color(color))
+}
+
+/// Read-only field on one line: muted label in a fixed column, value beside
+/// it. The fixed column lines consecutive rows up; values wrap inside the pane.
+pub fn key_value(ui: &mut Ui, label: &str, value: impl Into<egui::WidgetText>) {
+    const LABEL: f32 = 112.0;
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(
+            egui::vec2(LABEL, 0.0),
+            egui::Layout::left_to_right(egui::Align::Min),
+            |ui| {
+                ui.set_min_width(LABEL);
+                ui.weak(label);
+            },
+        );
+        ui.add(egui::Label::new(value).wrap());
+    });
+}
+
+/// Counters in equal cells that wrap onto further rows in a narrow pane.
+pub fn stat_row(ui: &mut Ui, stats: &[(&str, String)]) {
+    const CELL: f32 = 148.0;
+    // Explicit rows: a wrapping layout centers each cell on the growing row
+    // height, which staggers the cells instead of aligning their tops.
+    let gap = ui.spacing().item_spacing.x;
+    let per_row = (((ui.available_width() + gap) / (CELL + gap)).floor() as usize).clamp(1, stats.len().max(1));
+    for row in stats.chunks(per_row) {
+        ui.horizontal_top(|ui| {
+            for (label, value) in row {
+                ui.allocate_ui_with_layout(
+                    egui::vec2(CELL, 0.0),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.set_min_width(CELL);
+                        ui.weak(*label);
+                        ui.label(strong_text(ui, value.as_str(), TEXT_STAT));
+                    },
+                );
+            }
+        });
+    }
+}
+
+/// Single-line input as tall as the buttons and combo boxes beside it. egui's
+/// default 2px vertical margin left inputs about 8px shorter than a button in
+/// the same row. Presentation only: buffer, id and events stay the caller's.
+pub fn line_edit<'t>(ui: &Ui, text: &'t mut dyn egui::TextBuffer) -> egui::TextEdit<'t> {
+    let pad = ((ui.spacing().interact_size.y - ui.text_style_height(&TextStyle::Body)) / 2.0)
+        .floor()
+        .max(2.0);
+    egui::TextEdit::singleline(text).margin(egui::vec2(LINE_EDIT_MARGIN_X, pad))
+}
+/// Side margin of [`line_edit`]. A caller that sizes the input to share a row
+/// with another control subtracts it twice from the width it asks for.
+pub const LINE_EDIT_MARGIN_X: f32 = 8.0;
+
+/// Placeholder for a pane with nothing selected or nothing to list: centered
+/// in the pane width and set down from the top edge, so an empty pane does not
+/// read as a stray line of body text. `title` keeps the caller's exact wording.
+pub fn empty_state(ui: &mut Ui, icon: Icon, title: &str, hint: &str) {
+    let muted = muted(ui);
+    // Bounded: inside a scroll area the available height can be the whole
+    // viewport, and the message must stay near the top third.
+    ui.add_space((ui.available_height() * 0.22).clamp(16.0, 120.0));
+    ui.vertical_centered(|ui| {
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
+        paint_icon(ui.painter(), rect, icon, muted.gamma_multiply(0.7));
+        ui.add_space(4.0);
+        ui.label(title);
+        if !hint.is_empty() {
+            ui.label(egui::RichText::new(hint).small().color(muted));
+        }
+    });
+}
+
 /// Configure both egui themes, so system-theme changes remain consistent.
-/// Does not replace FontDefinitions, pixels-per-point, or renderer options.
+/// Does not replace FontDefinitions, pixels-per-point, or renderer options;
+/// it only adds the title face that `TextStyle::Heading` refers to.
 pub fn apply(ctx: &egui::Context) {
+    // Queued once per face name and bound at the next pass. Owning it here
+    // keeps the Heading style valid in every context that applied this theme,
+    // whether or not the caller installed `fonts()`.
+    ctx.add_font(egui::epaint::text::FontInsert::new(
+        STRONG_FACE,
+        egui::FontData::from_static(include_bytes!("../assets/fonts/NotoSansKR-SemiBold.ttf")),
+        vec![egui::epaint::text::InsertFontFamily {
+            family: strong_family(),
+            priority: egui::epaint::text::FontPriority::Highest,
+        }],
+    ));
     for theme in [Theme::Light, Theme::Dark] {
         ctx.style_mut_of(theme, |style| configure(style, theme == Theme::Dark));
     }
@@ -83,12 +273,14 @@ fn configure(style: &mut Style, dark: bool) {
     visuals.weak_text_color = Some(p.muted);
     visuals.panel_fill = p.panel;
     visuals.window_fill = p.window;
+    // egui paints the scroll track with extreme_bg_color. Keep it between the
+    // panel and window fills so only the handle reads as a control.
     visuals.extreme_bg_color = if dark {
-        Color32::from_gray(34)
+        Color32::from_gray(32)
     } else {
         Color32::from_rgb(238, 242, 248)
     };
-    visuals.text_edit_bg_color = Some(visuals.extreme_bg_color);
+    visuals.text_edit_bg_color = Some(p.input);
     visuals.faint_bg_color = if dark {
         p.surface
     } else {
@@ -114,7 +306,8 @@ fn configure(style: &mut Style, dark: bool) {
     visuals.indent_has_left_vline = true;
     visuals.disabled_alpha = 0.48;
     let hover = if dark {
-        Color32::from_gray(55)
+        // Must remain visibly lighter than `surface` for buttons on cards.
+        Color32::from_gray(62)
     } else {
         Color32::from_rgb(217, 232, 251)
     };
@@ -151,6 +344,12 @@ fn configure(style: &mut Style, dark: bool) {
     visuals.widgets.hovered.bg_stroke = Stroke::NONE;
     visuals.widgets.active.bg_stroke = Stroke::new(1.5_f32, p.accent);
     visuals.widgets.open.bg_stroke = Stroke::new(1.0_f32, p.accent);
+    // Scroll handles read bg_fill once foreground_color is off (below). Buttons
+    // and combo boxes paint weak_bg_fill, so their idle look is unchanged;
+    // checkboxes set their own fill in outlined_checkbox.
+    visuals.widgets.inactive.bg_fill = p.scroll;
+    visuals.widgets.hovered.bg_fill = mix(p.scroll, p.text, 0.25);
+    visuals.widgets.active.bg_fill = mix(p.scroll, p.text, 0.4);
     style.visuals = visuals;
     style.spacing.item_spacing = egui::vec2(10.0, 9.0);
     style.spacing.button_padding = egui::vec2(12.0, 7.0);
@@ -161,7 +360,11 @@ fn configure(style: &mut Style, dark: bool) {
     style.spacing.icon_width_inner = 10.0;
     style.spacing.icon_spacing = 6.0;
     style.spacing.indent = 18.0;
-    style.spacing.scroll.bar_width = 10.0;
+    // Solid (non-floating) bars keep the allocated content width unchanged;
+    // only the handle's weight is reduced.
+    style.spacing.scroll.bar_width = 8.0;
+    style.spacing.scroll.handle_min_length = 28.0;
+    style.spacing.scroll.foreground_color = false;
     style.spacing.scroll.floating = false;
     style
         .text_styles
@@ -172,7 +375,7 @@ fn configure(style: &mut Style, dark: bool) {
     );
     style.text_styles.insert(
         TextStyle::Heading,
-        FontId::new(20.0, FontFamily::Proportional),
+        FontId::new(TEXT_HEADING, strong_family()),
     );
     style.text_styles.insert(
         TextStyle::Small,
@@ -182,6 +385,16 @@ fn configure(style: &mut Style, dark: bool) {
         TextStyle::Monospace,
         FontId::new(13.0, FontFamily::Monospace),
     );
+}
+
+/// Opaque blend of two palette colors; `t` is the share of `tint`.
+fn mix(base: Color32, tint: Color32, t: f32) -> Color32 {
+    let channel = |a: u8, b: u8| (f32::from(a) * (1.0 - t) + f32::from(b) * t).round() as u8;
+    Color32::from_rgb(
+        channel(base.r(), tint.r()),
+        channel(base.g(), tint.g()),
+        channel(base.b(), tint.b()),
+    )
 }
 
 pub fn accent(ui: &Ui) -> Color32 {
@@ -201,7 +414,10 @@ pub fn reference_content(ui: &mut Ui) {
     let p=palette(ui.visuals().dark_mode);
     let style = ui.style_mut();
     style.visuals.widgets.inactive.weak_bg_fill=p.surface;
-    style.visuals.widgets.inactive.bg_stroke=Stroke::new(1.0_f32,p.border);
+    // TextEdit, ComboBox and Button all read this stroke. The control token
+    // keeps input wells and outlined buttons legible on cards, where the
+    // passive `border` nearly matched the surface.
+    style.visuals.widgets.inactive.bg_stroke=Stroke::new(1.0_f32,p.control);
     style.text_styles.insert(TextStyle::Body, FontId::proportional(15.0));
     style.text_styles.insert(TextStyle::Button, FontId::proportional(15.0));
     style.spacing.item_spacing = egui::vec2(12.0, 8.0);
@@ -212,7 +428,7 @@ pub fn panel_header<R>(ui: &mut Ui, title: &str, icon: Icon, actions: impl FnOnc
     let result = ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::hover());
         paint_icon(ui.painter(), rect.shrink(1.0), icon, accent(ui));
-        ui.label(egui::RichText::new(title).size(19.0).strong());
+        ui.label(strong_text(ui, title, TEXT_SECTION));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), actions).inner
     }).inner;
     ui.add_space(10.0);
@@ -221,7 +437,7 @@ pub fn panel_header<R>(ui: &mut Ui, title: &str, icon: Icon, actions: impl FnOnc
 pub fn outlined_input(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
     let p = palette(ui.visuals().dark_mode);
     ui.scope(|ui| {
-        ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.border);
+        ui.visuals_mut().widgets.inactive.bg_stroke = Stroke::new(1.0_f32, p.control);
         ui.add(egui::TextEdit::singleline(text).hint_text(hint)
             .margin(egui::vec2(10.0, 8.0)).desired_width(f32::INFINITY))
     }).inner
@@ -229,12 +445,28 @@ pub fn outlined_input(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
 
 /// One shared label/input geometry keeps forms readable without forcing a wide window.
 pub fn field_row<R>(ui: &mut Ui, label: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    field_row_hint(ui, label, None, contents)
+}
+/// `field_row` whose label shows `hint` on hover. Schema-driven forms pass the
+/// stored field key here when the label is a display name, so the name used by
+/// records and contracts stays reachable. Layout is identical to `field_row`.
+pub fn field_row_hint<R>(
+    ui: &mut Ui,
+    label: &str,
+    hint: Option<&str>,
+    contents: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let hinted = |response: Response| {
+        if let Some(hint) = hint {
+            response.on_hover_text(hint);
+        }
+    };
     let width = ui.available_width().max(1.0);
     if width < 360.0 {
         ui.vertical(|ui| {
             ui.set_width(width);
             if !label.is_empty() {
-                ui.label(label);
+                hinted(ui.label(label));
             }
             contents(ui)
         })
@@ -242,7 +474,16 @@ pub fn field_row<R>(ui: &mut Ui, label: &str, contents: impl FnOnce(&mut Ui) -> 
     } else {
         let label_width = (width * 0.27).clamp(100.0, 156.0);
         ui.horizontal(|ui| {
-            ui.add_sized([label_width, 28.0], egui::Label::new(label).wrap());
+            // Same reserved column as before, but labels start at its left
+            // edge: centered labels gave every row a different start position.
+            ui.allocate_ui_with_layout(
+                egui::vec2(label_width, 28.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_min_size(egui::vec2(label_width, 28.0));
+                    hinted(ui.add(egui::Label::new(label).wrap()));
+                },
+            );
             ui.vertical(|ui| {
                 ui.set_width((width - label_width - ui.spacing().item_spacing.x).max(1.0));
                 contents(ui)
@@ -262,7 +503,7 @@ pub fn toolbar<R>(ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> InnerResp
 }
 pub fn text_field(ui: &mut Ui, label: &str, value: &mut String) -> Response {
     field_row(ui, label, |ui| {
-        ui.add(egui::TextEdit::singleline(value).desired_width(f32::INFINITY))
+        ui.add(line_edit(ui, value).desired_width(f32::INFINITY))
     })
 }
 
@@ -318,10 +559,26 @@ pub fn list_checkbox(ui: &mut Ui, checked: &mut bool) -> Response {
     outlined_checkbox(ui, checked, None)
 }
 /// Option labels must remain clickable while their idle checkbox stays visible.
-pub fn labeled_checkbox(ui: &mut Ui, checked: &mut bool, label: &str) -> Response {
-    outlined_checkbox(ui, checked, Some(label))
+/// Every labeled option goes through here: the stock `ui.checkbox` inherits the
+/// frameless 8px-radius button visuals and renders an unchecked box as a faint
+/// disc that reads as a radio button.
+pub fn labeled_checkbox(
+    ui: &mut Ui,
+    checked: &mut bool,
+    label: impl Into<egui::WidgetText>,
+) -> Response {
+    outlined_checkbox(ui, checked, Some(label.into()))
 }
-fn outlined_checkbox(ui: &mut Ui, checked: &mut bool, label: Option<&str>) -> Response {
+/// Widget form of `labeled_checkbox`, for `Ui::add_enabled` and similar call
+/// sites that take a widget value instead of calling into the `Ui`.
+pub fn checkbox<'a>(
+    checked: &'a mut bool,
+    label: impl Into<egui::WidgetText>,
+) -> impl egui::Widget + 'a {
+    let label = label.into();
+    move |ui: &mut Ui| outlined_checkbox(ui, checked, Some(label))
+}
+fn outlined_checkbox(ui: &mut Ui, checked: &mut bool, label: Option<egui::WidgetText>) -> Response {
     let p = palette(ui.visuals().dark_mode);
     ui.scope(|ui| {
         // egui paints an unchecked checkbox solely from bg_fill/bg_stroke.
@@ -335,6 +592,8 @@ fn outlined_checkbox(ui: &mut Ui, checked: &mut bool, label: Option<&str>) -> Re
             visual.corner_radius = CornerRadius::same(3);
         }
         for visual in [&mut widgets.hovered, &mut widgets.active, &mut widgets.open] {
+            // The global hovered/active bg_fill belongs to scroll handles.
+            visual.bg_fill = p.surface;
             visual.bg_stroke = Stroke::new(1.5_f32, p.accent);
             visual.corner_radius = CornerRadius::same(3);
         }
@@ -363,7 +622,7 @@ pub fn secondary_button(ui: &mut Ui, label: &str) -> Response {
         egui::Button::new(label)
             .frame(true)
             .fill(p.surface)
-            .stroke(Stroke::new(1.0_f32, p.border))
+            .stroke(Stroke::new(1.0_f32, p.control))
             .corner_radius(8),
     )
 }
@@ -414,14 +673,17 @@ pub fn badge(ui: &mut Ui, label: &str, tone: BadgeTone) -> Response {
 pub fn group<R>(ui: &mut Ui, title: &str, contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
     surface_frame(ui.style()).show(ui, |ui| {
         if !title.is_empty() {
-            ui.strong(title);
+            strong_label(ui, title);
             ui.add_space(7.0);
         }
         contents(ui)
     })
 }
 pub fn tab(ui: &mut Ui, label: &str, selected: bool) -> Response {
-    let response = ui.add(egui::Button::new(label).selected(selected).frame(false));
+    // Unselected tabs recede, so the 2px underline is not the only cue.
+    let text = egui::RichText::new(label);
+    let text = if selected { text } else { text.color(muted(ui)) };
+    let response = ui.add(egui::Button::new(text).selected(selected).frame(false));
     if selected {
         let rect = response.rect;
         ui.painter().line_segment(
@@ -665,6 +927,132 @@ mod tests {
                 "Buttons should share one row at {width}px"
             );
         }
+    }
+
+    /// Inputs were about 8px shorter than the buttons beside them. Checked in
+    /// the base style and in `reference_content`, which use different sizes.
+    #[test]
+    fn single_line_inputs_are_as_tall_as_buttons_in_both_style_regimes() {
+        for reference in [false, true] {
+            let ctx = egui::Context::default();
+            apply(&ctx);
+            let mut draft = "kept".to_owned();
+            let (mut input, mut button) = (Rect::NOTHING, Rect::NOTHING);
+            let _ = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    if reference {
+                        reference_content(ui);
+                    }
+                    ui.horizontal(|ui| {
+                        input = ui.add(line_edit(ui, &mut draft).desired_width(120.0)).rect;
+                        button = ui.button("Save").rect;
+                    });
+                });
+            });
+            assert!(
+                (input.height() - button.height()).abs() <= 2.0,
+                "reference={reference}: input {} vs button {}",
+                input.height(),
+                button.height()
+            );
+            assert_eq!(draft, "kept");
+        }
+    }
+
+    /// A context that never ran `apply` has no title face. Emphasis must fall
+    /// back to the regular face there instead of panicking on an unbound family.
+    #[test]
+    fn emphasis_helpers_draw_without_the_title_face() {
+        let ctx = egui::Context::default();
+        let output = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                strong_label(ui, "Emphasis");
+                ui.label(strong_text(ui, "Title", TEXT_SECTION));
+                stat_row(ui, &[("Count", "3".to_owned())]);
+                empty_state(ui, Icon::Archive, "Nothing selected", "");
+            });
+        });
+        let texts = painted_texts(&output);
+        for expected in ["Emphasis", "Title", "Count", "3", "Nothing selected"] {
+            assert!(texts.iter().any(|(text, _)| text == expected), "{expected} was not drawn");
+        }
+    }
+
+    /// Counters keep one top edge per row and wrap instead of leaving the pane.
+    #[test]
+    fn stat_cells_align_in_a_row_and_wrap_inside_a_narrow_pane() {
+        let stats = [
+            ("First", "1".to_owned()),
+            ("Second", "2".to_owned()),
+            ("Third", "3".to_owned()),
+        ];
+        for width in [220.0, 900.0] {
+            let ctx = egui::Context::default();
+            apply(&ctx);
+            let mut right = 0.0;
+            let output = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 400.0))),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        right = ui.max_rect().right();
+                        stat_row(ui, &stats);
+                    });
+                },
+            );
+            let texts = painted_texts(&output);
+            let at = |label: &str| texts.iter().find(|(text, _)| text == label).unwrap().1;
+            assert!(texts.iter().all(|(_, rect)| rect.right() <= right + 1.0), "{width}: a cell left the pane");
+            if width > 600.0 {
+                assert!((at("First").top() - at("Third").top()).abs() < 0.5, "cells must share a top edge");
+                assert!(at("Second").left() > at("First").right());
+            } else {
+                assert!(at("Second").top() > at("First").bottom(), "narrow pane must wrap cells");
+            }
+        }
+    }
+
+    /// Form labels share the left edge of their reserved column.
+    #[test]
+    fn field_labels_start_at_the_left_edge_of_their_column() {
+        let ctx = egui::Context::default();
+        apply(&ctx);
+        let mut left = 0.0;
+        let mut draft = String::new();
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(820.0, 400.0))),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    left = ui.max_rect().left();
+                    text_field(ui, "Short", &mut draft);
+                    text_field(ui, "A much longer label", &mut draft);
+                });
+            },
+        );
+        let texts = painted_texts(&output);
+        for label in ["Short", "A much longer label"] {
+            let rect = texts.iter().find(|(text, _)| text == label).unwrap().1;
+            assert!((rect.left() - left).abs() < 1.0, "{label} starts at {} not {left}", rect.left());
+        }
+    }
+
+    fn painted_texts(output: &egui::FullOutput) -> Vec<(String, Rect)> {
+        output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some((
+                    text.galley.text().to_owned(),
+                    Rect::from_min_size(text.pos, text.galley.size()),
+                )),
+                _ => None,
+            })
+            .collect()
     }
 
     fn luminance(color: Color32) -> f32 {

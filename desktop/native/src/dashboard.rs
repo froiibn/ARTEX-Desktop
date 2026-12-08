@@ -31,7 +31,7 @@ pub(super) fn show(ui: &mut egui::Ui, snapshot: &Snapshot, epoch: &str, effects:
     let p = theme::palette(ui.visuals().dark_mode);
     ui.horizontal_wrapped(|ui| {
         ui.vertical(|ui| {
-            ui.label(RichText::new("작업 공간 현황").size(26.0).strong());
+            ui.label(crate::theme::strong_text(ui, "작업 공간 현황", crate::theme::TEXT_PAGE));
             ui.weak("진행 중인 작업과 확인할 요청을 한눈에 살펴보세요.");
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -88,7 +88,7 @@ pub(super) fn show(ui: &mut egui::Ui, snapshot: &Snapshot, epoch: &str, effects:
                                 egui::Label::new(RichText::new(*label).small().color(p.muted))
                                     .truncate(),
                             );
-                            ui.label(RichText::new(count.to_string()).size(28.0).strong());
+                            ui.label(crate::theme::strong_text(ui, count.to_string(), crate::theme::TEXT_STAT));
                         });
                     });
                 });
@@ -192,7 +192,7 @@ fn heading(ui: &mut egui::Ui, icon: Icon, title: &str) {
     let p = theme::palette(ui.visuals().dark_mode);
     ui.horizontal(|ui| {
         symbol(ui, icon, p.accent, 24.0);
-        ui.label(RichText::new(title).size(17.0).strong());
+        ui.label(crate::theme::strong_text(ui, title, crate::theme::TEXT_SECTION));
     });
     ui.add_space(12.0);
 }
@@ -256,7 +256,7 @@ fn tasks_panel(ui: &mut egui::Ui, snapshot: &Snapshot, epoch: &str, effects: &mu
                     ui.set_width((width - 64.0).max(1.0));
                     state(ui, text(&task.data, "status"));
                     let analysis = crate::analysis_status::project(snapshot, task, epoch);
-                    ui.strong(analysis.headline);
+                    crate::theme::strong_label(ui, analysis.headline);
                     ui.add(egui::Label::new(&analysis.detail).wrap());
                     if ui
                         .add(
@@ -321,7 +321,7 @@ fn approvals_panel(ui: &mut egui::Ui, snapshot: &Snapshot, effects: &mut Vec<Eff
                 theme::surface_frame(ui.style()).show(ui, |ui| {
                     ui.set_width((width - 64.0).max(1.0));
                     state(ui, "pending");
-                    ui.strong(if question {
+                    crate::theme::strong_label(ui, if question {
                         "사용자 질문"
                     } else {
                         "도구 실행 승인"

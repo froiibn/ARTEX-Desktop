@@ -557,8 +557,7 @@ impl SourceOperations {
                 ) {
                     ui.add(egui::Label::new("목록의 ⋯ 또는 우클릭 메뉴에서 삭제 영향·전용 파일·공유 자료를 확인할 수 있습니다. 대화 내용 비우기, 휴지통 이동과 영구 삭제는 서로 다른 동작입니다. 아래 기존 삭제 경로도 서비스의 실행 정리·버전 검증을 통과해야 합니다.").wrap());
                 }
-                ui.checkbox(
-                    &mut draft.confirm,
+                crate::theme::labeled_checkbox(ui, &mut draft.confirm,
                     "선택한 대상의 삭제·연결 해제·초기화를 확인했습니다.",
                 );
             }
@@ -598,7 +597,7 @@ impl SourceOperations {
             }
             if let Some(result) = &draft.result {
                 ui.separator();
-                ui.strong("조회·실행 결과");
+                crate::theme::strong_label(ui, "조회·실행 결과");
                 let mut body_requests = Vec::new();
                 #[cfg(all(test,windows))]
                 let result_top=ui.cursor().top();
@@ -1062,7 +1061,7 @@ fn input(
             .find(|r| r.header.id == current)
             .map(display_name)
             .unwrap_or_else(|| "대상 선택".into());
-        crate::theme::field_row(ui, schema::label(key), |ui| {
+        widgets::key_row(ui, key, |ui| {
             egui::ComboBox::from_id_salt((state.token, path))
                 .width(ui.available_width())
                 .selected_text(selected)
@@ -1104,7 +1103,10 @@ fn input(
             ui.vertical(|ui| {
                 if !key.is_empty() && !matches!(key, "p" | "patch" | "input") {
                     ui.add_space(6.0);
-                    ui.strong(schema::label(key));
+                    let heading = crate::theme::strong_label(ui, schema::label(key));
+                    if let Some(original) = schema::original(key) {
+                        heading.on_hover_text(original);
+                    }
                     ui.add_space(4.0);
                 }
                 for (name, child) in properties {
@@ -1175,7 +1177,7 @@ fn input(
                 .entry(format!("map-key:{path:?}"))
                 .or_default();
             ui.horizontal_wrapped(|ui| {
-                ui.add(egui::TextEdit::singleline(buffer).hint_text("항목 이름"));
+                ui.add(crate::theme::line_edit(ui, buffer).hint_text("항목 이름"));
                 for (label, empty) in [
                     ("문자열 추가", json!("")),
                     ("여부 추가", json!(false)),
@@ -1197,7 +1199,10 @@ fn input(
         if !value.is_array() {
             *value = json!([]);
         }
-        ui.strong(schema::label(key));
+        let heading = crate::theme::strong_label(ui, schema::label(key));
+        if let Some(original) = schema::original(key) {
+            heading.on_hover_text(original);
+        }
         let mut removed = None;
         for (i, item) in value.as_array_mut().unwrap().iter_mut().enumerate() {
             let mut p = path.to_vec();
@@ -1259,6 +1264,11 @@ fn display_result(
                     .id_salt(&p)
                     .default_open(depth < 1)
                     .show(ui, |ui| display_result(ui, child, &p, requests, depth + 1));
+                // Result headings share the form's display names; the key the
+                // service returned stays in the hover text.
+                if let Some(original) = schema::original(key) {
+                    _rendered.header_response.clone().on_hover_text(original);
+                }
                 #[cfg(all(test,windows))]
                 RESULT_HEADERS.with(|v|v.borrow_mut().push(ResultHeaderObservation {
                     path:p,rect:_rendered.header_response.rect,clip:ui.clip_rect(),open:_rendered.body_returned.is_some(),
@@ -1353,6 +1363,58 @@ mod tests {
         thread,
         time::{Duration, Instant},
     };
+    /// Field keys a form can draw as a label for one input shape, following the
+    /// same branches as `input`: body and secret shapes draw no child labels and
+    /// `route_id` is never offered.
+    fn drawn_keys(shape: &Value, out: &mut std::collections::BTreeSet<String>, depth: usize) {
+        let shape = schema::resolve(shape);
+        if depth > 12 || schema::is_body(&shape) || schema::is_secret(&shape) {
+            return;
+        }
+        for alternative in ["anyOf", "oneOf"] {
+            for option in shape[alternative].as_array().into_iter().flatten() {
+                drawn_keys(option, out, depth + 1);
+            }
+        }
+        for (name, child) in shape["properties"].as_object().into_iter().flatten() {
+            if name != "route_id" {
+                out.insert(name.clone());
+                drawn_keys(child, out, depth + 1);
+            }
+        }
+        if shape.get("items").is_some() {
+            drawn_keys(&shape["items"], out, depth + 1);
+        }
+    }
+    #[test]
+    fn management_form_fields_are_labeled_with_display_names_not_contract_keys() {
+        // User decision 2026-12-07: the "추가 관리" forms show a display name and
+        // keep the contract key in the hover text. A key added to an operation
+        // without a name fails here instead of surfacing as raw text.
+        let mut keys = std::collections::BTreeSet::new();
+        for action in catalog() {
+            drawn_keys(&input_schema(action), &mut keys, 0);
+        }
+        assert!(keys.len() > 100, "The catalog schemas must be walked: {keys:?}");
+        let unnamed = keys
+            .iter()
+            .filter(|key| schema::label(key) == key.as_str())
+            .cloned()
+            .collect::<Vec<_>>();
+        // `signal` (ui.chatMentions) is accepted by the contract but no handler
+        // reads it, so it has no meaning to name.
+        assert_eq!(unnamed, ["signal"], "Field keys without a display name");
+        for key in &keys {
+            assert_eq!(
+                schema::original(key),
+                (schema::label(key) != key.as_str()).then_some(key.as_str()),
+                "The hover text of {key} must be its contract key"
+            );
+        }
+        assert_eq!(schema::label("pinned"), "고정");
+        assert_eq!(schema::original("pinned"), Some("pinned"));
+        assert_eq!(schema::original(""), None);
+    }
     fn wait(
         handle: &ServiceHandle,
         ticket: artex_native_core::NativeTicket,

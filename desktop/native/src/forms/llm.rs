@@ -574,7 +574,7 @@ pub(super) fn show(
                             "API 키 붙여넣기"
                         };
                         ui.add(
-                            egui::TextEdit::singleline(e.secrets.entry(key_id()).or_default())
+                            crate::theme::line_edit(ui, e.secrets.entry(key_id()).or_default())
                                 .password(true)
                                 .hint_text(hint)
                                 .desired_width(f32::INFINITY),
@@ -592,11 +592,29 @@ pub(super) fn show(
                     });
                     crate::theme::field_row(ui, "모델", |ui| {
                         let mut model = e.params["p"]["model"].as_str().unwrap_or("").to_owned();
-                        let width = (ui.available_width() - 100.0).max(100.0);
+                        // Reserve exactly the lookup button, the gap before it and
+                        // the input's own side margins. A fixed 100px was too
+                        // little at the form's text size: the button dropped to
+                        // a second line and the input ended short of the others.
+                        let lookup = egui::WidgetText::from("모델 조회")
+                            .into_galley(
+                                ui,
+                                Some(egui::TextWrapMode::Extend),
+                                f32::INFINITY,
+                                egui::TextStyle::Button,
+                            )
+                            .size()
+                            .x
+                            + 2.0 * ui.spacing().button_padding.x;
+                        let width = (ui.available_width()
+                            - lookup
+                            - ui.spacing().item_spacing.x
+                            - 2.0 * crate::theme::LINE_EDIT_MARGIN_X)
+                            .max(100.0);
                         ui.horizontal_wrapped(|ui| {
                             if ui
                                 .add(
-                                    egui::TextEdit::singleline(&mut model)
+                                    crate::theme::line_edit(ui, &mut model)
                                         .hint_text("모델 이름 입력 또는 목록에서 선택")
                                         .desired_width(width),
                                 )
@@ -614,7 +632,7 @@ pub(super) fn show(
                                 .width(ui.available_width())
                                 .show_ui(ui, |ui| {
                                     ui.add(
-                                        egui::TextEdit::singleline(&mut e.llm.search)
+                                        crate::theme::line_edit(ui, &mut e.llm.search)
                                             .hint_text("모델 검색"),
                                     );
                                     for name in &e.llm.models {
@@ -746,7 +764,7 @@ pub(super) fn show(
                     .is_some_and(|r| r.data["is_default"] == true);
                 ui.add_enabled(
                     !is_default,
-                    egui::Checkbox::new(&mut e.llm.make_default, "기본 모델로 사용"),
+                    crate::theme::checkbox(&mut e.llm.make_default, "기본 모델로 사용"),
                 );
             });
             // A newly typed key has not been checked even while the last SecretRef is
@@ -795,7 +813,7 @@ pub(super) fn show(
                 ui.collapsing("연결 삭제", |ui| {
                     ui.add_enabled(
                         ready,
-                        egui::Checkbox::new(
+                        crate::theme::checkbox(
                             &mut e.delete_confirm,
                             "이 항목을 삭제하는 것을 확인합니다.",
                         ),

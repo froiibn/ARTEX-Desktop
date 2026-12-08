@@ -25,7 +25,7 @@ impl Graph {
     pub fn show(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot, selected: &mut Option<String>) {
         ui.horizontal(|ui| {
             ui.label("관계 탐색");
-            if ui.text_edit_singleline(&mut self.filter).changed() {
+            if ui.add(crate::theme::line_edit(ui, &mut self.filter)).changed() {
                 self.page = 0;
             }
             if ui.button("뷰 초기화").clicked() {

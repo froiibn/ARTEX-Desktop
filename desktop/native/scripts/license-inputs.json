@@ -4,12 +4,13 @@
     "docs/licenses/brevduva-Apache-2.0.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "docs/licenses/brevduva-NOTICE.txt": "446948cdd1f203783b7ecb3af059ce57103e4b2b8c9a4a91e289fcc624d45f50",
     "desktop/native/assets/fonts/OFL.txt": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9",
-    "desktop/native/assets/fonts/PROVENANCE.md": "5db1cac66836f88bbe80bd110f92832d431b4c74369de03da125ace5c295fdc5",
+    "desktop/native/assets/fonts/PROVENANCE.md": "4455908794979ffe769a46469aa44685e8cec24b11de0f7541b8cf871e8d4870",
     "desktop/crates/domain/resources/psl/LICENSE": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad",
     "desktop/crates/domain/resources/psl/MPL-2.0.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
     "desktop/crates/domain/resources/psl/PROVENANCE.md": "fb16ce07f97b18f74016d110dcc0b67b7e8635b127aef6b49b8bb61ea9297aae",
     "desktop/crates/domain/resources/psl/public_suffix_list.dat": "a5638281157e8c902b127a5376f9ea2d024bf2ee11524133a6a76cd1d14ee7be",
-    "desktop/native/assets/fonts/NotoSansKR-Regular.ttf": "f4d9a1a362aea79a70ef0ec2da6bbc7cb0cac598650dcc42f848df2b4250cefb"
+    "desktop/native/assets/fonts/NotoSansKR-Regular.ttf": "f4d9a1a362aea79a70ef0ec2da6bbc7cb0cac598650dcc42f848df2b4250cefb",
+    "desktop/native/assets/fonts/NotoSansKR-SemiBold.ttf": "923cbf71bb99af859e81f7f9e38b6fcf15df2719971166eebd5ace9ed274c6cb"
   },
   "windows_gnu_runtime": {
     "gcc_version": "15.1.0",

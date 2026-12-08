@@ -35,7 +35,7 @@ fn about_contents(ui: &mut egui::Ui) {
     ui.label("Rust 통합형 데스크톱 · 로컬 프로젝트");
     ui.label(format!("버전 {}", env!("CARGO_PKG_VERSION")));
     ui.separator();
-    ui.strong("단축키");
+    crate::theme::strong_label(ui, "단축키");
     ui.label(format!("{}  프로젝트 열기", shortcut("O")));
     ui.label(format!(
         "{}  체크포인트 기록 (편집 초안 저장과 별개)",
@@ -51,7 +51,7 @@ fn about_contents(ui: &mut egui::Ui) {
     ui.label("자동 업데이트는 구성되지 않았습니다. 앱을 종료한 뒤 원하는 버전의 배포 패키지로 교체하세요. 프로젝트은 별도로 보존됩니다.");
     ui.hyperlink_to("앱 업데이트·이전 버전 다운로드", RELEASE_SOURCE);
     ui.separator();
-    ui.strong("저작권과 라이선스");
+    crate::theme::strong_label(ui, "저작권과 라이선스");
     ui.label("원작 ARTEX 저작권: Autumn-27 및 원본 기여자. 원본 소스 백업: mhtsec/ARTEX.");
     ui.label("ARTEX Desktop은 원작을 수정·재구축한 버전입니다. 원작자와 기여자의 권리는 해당 권리자에게 있습니다.");
     ui.small("수정 기준: 2026-10-14");
@@ -731,8 +731,16 @@ fn object_list_row(
                 ));
             if has_actions {
                 response.context_menu(|ui| panes.object_actions(ui, snapshot, section, record));
-                ui.menu_button("⋯", |ui| {
-                    panes.object_actions(ui, snapshot, section, record)
+                // The per-row menu has no frame until the pointer is on it, so
+                // a list of rows is not also a column of boxed buttons. Its
+                // size, position and menu are unchanged.
+                ui.scope(|ui| {
+                    let widgets = &mut ui.visuals_mut().widgets;
+                    widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
+                    widgets.inactive.bg_stroke = egui::Stroke::NONE;
+                    ui.menu_button("⋯", |ui| {
+                        panes.object_actions(ui, snapshot, section, record)
+                    });
                 });
             }
             response
@@ -825,7 +833,7 @@ mod list_boundary_tests {
                                     .width_range(180.0..=350.0)
                                     .frame(theme::toolbar_frame(&ctx.style()))
                                     .show(ctx, |ui| {
-                                        ui.strong("대화 목록");
+                                        crate::theme::strong_label(ui, "대화 목록");
                                         panes.object_batch_toolbar(ui, &snapshot, section);
                                         egui::ScrollArea::vertical().show(ui, |ui| {
                                             object_list_row(
@@ -1431,7 +1439,10 @@ mod bypass_tests {
 
 fn section_icon(section: Section) -> Icon {
     match section {
-        Section::Overview | Section::Targets => Icon::Workspace,
+        Section::Overview => Icon::Workspace,
+        // Targets carry the mark their detail page already uses, so the
+        // navigation does not show two folders one above the other.
+        Section::Targets => Icon::Target,
         Section::Tasks | Section::Templates | Section::Categories => Icon::Tasks,
         Section::Chat => Icon::Chat,
         Section::Assets => Icon::Workspace,
@@ -1668,7 +1679,7 @@ impl NativeApp {
                     ui.menu_button("보기", |ui| {
                         if self.section.collection().is_some() || self.section == Section::Skills {
                             let mut open = self.list_preferences.open(self.section);
-                            if ui.checkbox(&mut open, "항목 목록").changed() {
+                            if crate::theme::labeled_checkbox(ui, &mut open, "항목 목록").changed() {
                                 if self.section == Section::Settings && open {
                                     self.list_preferences.advanced_settings();
                                 }
@@ -1676,7 +1687,7 @@ impl NativeApp {
                             }
                         }
                         if let Some(mut open) = details_state {
-                            if ui.checkbox(&mut open, "선택 항목 상세 패널").changed() {
+                            if crate::theme::labeled_checkbox(ui, &mut open, "선택 항목 상세 패널").changed() {
                                 self.set_details_open(open);
                             }
                         }
@@ -1733,7 +1744,7 @@ impl NativeApp {
                         }
                         ui.separator();
                         let mut dark = ctx.theme() == egui::Theme::Dark;
-                        if ui.checkbox(&mut dark, "어두운 테마").changed() {
+                        if crate::theme::labeled_checkbox(ui, &mut dark, "어두운 테마").changed() {
                             ctx.set_theme(if dark {
                                 egui::Theme::Dark
                             } else {
@@ -1745,7 +1756,7 @@ impl NativeApp {
                         if ui
                             .add_enabled(
                                 self.tray.available(),
-                                egui::Checkbox::new(
+                                crate::theme::checkbox(
                                     &mut self.background,
                                     "창을 닫으면 백그라운드 실행",
                                 ),
@@ -1819,7 +1830,7 @@ impl NativeApp {
                         }
                     }
                     ui.separator();
-                    ui.strong("ARTEX");
+                    crate::theme::strong_label(ui, "ARTEX");
                     if let Some(view) = &view {
                         let name = self.workspace_title(view);
                         let name_width = (ui.available_width() * 0.30).clamp(90.0, 260.0);
@@ -2042,11 +2053,16 @@ impl NativeApp {
                             ui.weak("아직 실행·변경 기록이 없습니다.");
                         }
                         for notice in self.notices.iter().rev().take(40) {
-                            ui.add(
+                            let line = ui.add(
                                 egui::Label::new(RichText::new(notice).small())
                                     .wrap()
                                     .selectable(true),
                             );
+                            // An event line shows its display name; the kind stored
+                            // in the record is one hover away.
+                            if let Some(kind) = event_kind(notice) {
+                                line.on_hover_text(kind);
+                            }
                         }
                     }
                     DrawerTab::Management => {
@@ -2105,7 +2121,7 @@ impl NativeApp {
                 egui::ScrollArea::vertical()
                     .id_salt("navigation-sections")
                     .show(ui, |ui| {
-                        ui.strong("내 프로젝트");
+                        crate::theme::strong_label(ui, "내 프로젝트");
                         if ui.add_enabled(!busy, egui::Button::new("새 프로젝트").frame(true)
                             .fill(theme::palette(ui.visuals().dark_mode).surface)
                             .stroke(egui::Stroke::new(1.0_f32,theme::palette(ui.visuals().dark_mode).border))
@@ -2185,37 +2201,61 @@ impl NativeApp {
         {
             return;
         }
+        // In the new layout this panel sits where the conversation/target
+        // list does, so it opens at the same width and its title uses the same
+        // size. Only the first-open default moves: a width the user dragged is
+        // kept by egui's panel state, and the resize range is unchanged. The
+        // legacy shell has no 280px list to match and keeps 218px.
+        let reference=self.reference_shell();
         egui::SidePanel::left("section_object_list")
             .resizable(true)
-            .default_width(218.0)
+            .default_width(if reference { theme::REFERENCE_LIST } else { 218.0 })
             .width_range(180.0..=350.0)
             .frame(theme::toolbar_frame(&ctx.style()))
             .show(ctx, |ui| {
+                // Same text size, outlined controls and search field as the
+                // conversation/target lists, so every list panel reads alike.
+                if reference { theme::reference_content(ui); }
+                let heading=|ui:&egui::Ui,title:&str| if reference { theme::strong_text(ui,title,theme::TEXT_SECTION) } else { theme::strong(ui,title) };
                 ui.add_space(8.0);
                 let model_list=self.section==Section::Models;
+                let title=if self.section == Section::Settings {
+                    "고급 설정 레코드".to_owned()
+                } else {
+                    format!("{} 목록", self.section.label())
+                };
+                // Agent runs and approval requests are produced by running
+                // agents and have no entry form: the add button there only
+                // cleared the selection. Every other list keeps it.
+                let creatable=!matches!(self.section,Section::Sessions|Section::Approvals);
                 let header=|ui:&mut egui::Ui| {
-                    ui.strong(if self.section == Section::Settings {
-                        "고급 설정 레코드".to_owned()
-                    } else {
-                        format!("{} 목록", self.section.label())
-                    });
+                    if model_list {
+                        ui.label(heading(ui, title.as_str()));
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let add=if model_list {ui.add_enabled_ui(!read_only,|ui|theme::secondary_button(ui,"모델 추가")).inner}
-                            else{ui.add_enabled(!read_only,egui::Button::new("새 항목"))};
-                        if add.on_hover_text("새 입력 양식 열기 · 기존 초안은 유지됩니다").clicked()
+                        // The compact "＋" matches the other list panels; the
+                        // hover text carries the former "새 항목" wording.
+                        let add=if model_list {Some(ui.add_enabled_ui(!read_only,|ui|theme::secondary_button(ui,"모델 추가")).inner)}
+                            else if creatable {Some(ui.add_enabled_ui(!read_only,|ui|theme::secondary_button(ui,"＋")).inner)}
+                            else {None};
+                        if add.is_some_and(|add|add.on_hover_text(if model_list {"새 입력 양식 열기 · 기존 초안은 유지됩니다"} else {"새 항목 · 새 입력 양식 열기 · 기존 초안은 유지됩니다"}).clicked())
                         {
                             self.selected.insert(self.section, None);
                             self.list_preferences.selected(self.section);
+                        }
+                        if !model_list {
+                            // Laid out after the button so a long title is
+                            // truncated instead of running under it.
+                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                ui.add(egui::Label::new(heading(ui, title.as_str())).truncate())
+                                    .on_hover_text(title.as_str());
+                            });
                         }
                     });
                 };
                 if model_list {ui.horizontal_wrapped(header);}else{ui.horizontal(header);}
                 ui.add_space(7.0);
-                let search = ui.add(
-                    egui::TextEdit::singleline(&mut self.search)
-                        .hint_text("이름 또는 ID 검색")
-                        .desired_width(f32::INFINITY),
-                );
+                let search = theme::outlined_input(ui, &mut self.search, "이름 또는 ID 검색");
                 if ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
                     search.request_focus();
                 }
@@ -2246,7 +2286,7 @@ impl NativeApp {
                                 })
                                 .map(str::to_owned)
                                 .collect();
-                            ui.small(format!("{}개 항목", names.len()));
+                            ui.label(RichText::new(format!("{}개 항목", names.len())).small().weak());
                             for name in names {
                                 if ui
                                     .add(
@@ -2270,12 +2310,12 @@ impl NativeApp {
                             }
                         } else {
                             let rows = records(snapshot, self.section, &self.search);
-                            ui.small(format!("{}개 항목", rows.len()));
+                            ui.label(RichText::new(format!("{}개 항목", rows.len())).small().weak());
                             if rows.is_empty() {
                                 ui.add_space(12.0);
-                                ui.label("표시할 항목이 없습니다.");
+                                ui.weak("표시할 항목이 없습니다.");
                                 if !self.search.is_empty() {
-                                    ui.small("검색 조건을 바꿔보세요.");
+                                    ui.label(RichText::new("검색 조건을 바꿔보세요.").small().weak());
                                 }
                             }
                             for record in rows {
@@ -2315,19 +2355,22 @@ impl NativeApp {
         };
         let section = self.section;
         let floating = ctx.available_rect().width() < 720.0;
+        let reference = self.reference_shell();
         // Read only: never query, hydrate a form, or change a draft's owner.
         let contents = |ui: &mut egui::Ui| {
+            // Text size and control outlines follow the central pane beside it.
+            if reference { theme::reference_content(ui); }
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
             ui.add_space(7.0);
             if !floating {
-                ui.strong("선택 항목 상세");
+                crate::theme::strong_label(ui, "선택 항목 상세");
                 ui.separator();
             }
             egui::ScrollArea::vertical()
                 .id_salt("inspector-content")
                 .show(ui, |ui| {
                     ui.add_space(9.0);
-                    ui.label(RichText::new(presentation_name(snapshot, section, item)).strong());
+                    ui.label(theme::strong(ui, presentation_name(snapshot, section, item)));
                     if let Some(state) = item
                         .data
                         .get("state")
@@ -2336,7 +2379,7 @@ impl NativeApp {
                         .filter(|s| !s.is_empty())
                     {
                         ui.add_space(7.0);
-                        ui.small("저장된 상태");
+                        theme::caption(ui, "저장된 상태");
                         ui.label(display_state(state));
                     }
                     for (key, label, collection) in [
@@ -2347,7 +2390,7 @@ impl NativeApp {
                     ] {
                         if let Some(id) = item.data[key].as_str() {
                             ui.add_space(12.0);
-                            ui.small(label);
+                            theme::caption(ui, label);
                             ui.label(
                                 snapshot
                                     .get(collection, id)
@@ -2370,7 +2413,7 @@ impl NativeApp {
                             })
                             .collect();
                         ui.add_space(12.0);
-                        ui.small(format!("관련 에이전트 실행 · {}개", runs.len()));
+                        theme::caption(ui, format!("관련 에이전트 실행 · {}개", runs.len()));
                         ui.horizontal_wrapped(|ui| {
                             let active = runs
                                 .iter()
@@ -2419,7 +2462,7 @@ impl NativeApp {
                     }
                     ui.add_space(15.0);
                     ui.separator();
-                    ui.small("현재 저장된 객체");
+                    theme::caption(ui, "현재 저장된 객체");
                     ui.label(format!("버전 {}", item.header.version));
                     ui.small(crate::panes::presentation_time(&item.header.updated_at));
                     ui.collapsing("객체 식별자·원문 상태", |ui| {

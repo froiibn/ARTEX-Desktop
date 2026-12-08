@@ -439,3 +439,178 @@ fn overview_routes_to_target_conversation_and_report_without_writes_on_paint() {
     }
     f.shutdown();
 }
+
+/// In the new layout every list panel opens at the conversation/target list
+/// width. 1100px is the narrowest window that still opens the list by
+/// default; the entry form beside it must stay inside the window there.
+#[test]
+fn list_panel_opens_at_the_reference_width_and_leaves_the_entry_form_unclipped_at_1100() {
+    let mut f = Fixture::configured_seeded(
+        |_| ServiceConfig::default(),
+        |path| {
+            drop(artex_store::Store::create_project(path, "List width fixture").unwrap());
+        },
+    );
+    assert!(f.app.reference_shell(), "The fixture must use the new layout");
+    f.app.drawer.open = false;
+    f.screen_size = egui::vec2(1100.0, 700.0);
+    select(&mut f, Section::Tasks, None);
+    f.frame(vec![]);
+    let out = f.frame(vec![]);
+    let panel = egui::containers::panel::PanelState::load(
+        &f.ctx,
+        egui::Id::new("section_object_list"),
+    )
+    .expect("The task list must be open at 1100px")
+    .rect;
+    assert!(
+        (panel.width() - crate::theme::REFERENCE_LIST).abs() < 1.0,
+        "List panel default width: {panel:?}"
+    );
+    let painted = |label: &str| {
+        out.shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some((text.visual_bounding_rect(), shape.clip_rect))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{label} must be painted: {:?}", Fixture::texts(&out)))
+    };
+    let (title, title_clip) = painted("작업 목록");
+    assert!(
+        title_clip.contains_rect(title) && title.right() <= panel.right(),
+        "List title must fit its panel: {title:?} in {panel:?}"
+    );
+    for label in ["새 작업", "작업 템플릿", "이름"] {
+        let (bounds, clip) = painted(label);
+        assert!(
+            bounds.left() >= panel.right() && bounds.right() <= 1100.0,
+            "{label} must sit beside the list inside the window: {bounds:?}"
+        );
+        assert!(
+            bounds.left() >= clip.left() - 1.0 && bounds.right() <= clip.right() + 1.0,
+            "{label} is clipped: {bounds:?} vs {clip:?}"
+        );
+    }
+    f.shutdown();
+}
+
+/// The pane header shows the selected item's name and, in a read-only
+/// project, a state chip at the right. A long name used to fill the row and
+/// run underneath the chip once the pane was narrow enough.
+#[test]
+fn read_only_chip_does_not_cover_a_long_item_name_in_the_pane_header() {
+    let mut f = Fixture::configured_seeded(
+        |_| ServiceConfig::default(),
+        |path| {
+            drop(artex_store::Store::create_project(path, "Header fixture").unwrap());
+        },
+    );
+    let name = "header-overlap-long-approved-security-target.example.com";
+    f.app
+        .project_command(artex_core::project::Mutation::AddTarget {
+            address: name.into(),
+            name: name.into(),
+        });
+    f.until(|app| app.pending.is_empty());
+    f.reopen_acceptance(true);
+    let target = f.app.handle.view().unwrap().generation.records("analysis_targets")[0]
+        .header
+        .id
+        .clone();
+    f.app.drawer.open = false;
+    f.screen_size = egui::vec2(1100.0, 700.0);
+    select(&mut f, Section::Targets, Some(&target));
+    f.frame(vec![]);
+    let out = f.frame(vec![]);
+    let rects = |label: &str| {
+        out.shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.visual_bounding_rect())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let chip = rects("읽기 전용 · 조회와 내보내기 가능");
+    assert_eq!(chip.len(), 1, "{:?}", Fixture::texts(&out));
+    let chip = chip[0];
+    let header_name = rects(name)
+        .into_iter()
+        .find(|rect| rect.center().y > chip.top() - 8.0 && rect.center().y < chip.bottom() + 8.0)
+        .expect("The selected target name must be in the pane header");
+    assert!(
+        header_name.right() <= chip.left(),
+        "Item name {header_name:?} runs under the read-only chip {chip:?}"
+    );
+    f.shutdown();
+}
+
+/// Agent runs and approval requests are produced by running agents and have
+/// no entry form. Their list panels must not offer an add button that could
+/// only clear the selection; a list with an entry form (작업) keeps it.
+#[test]
+fn list_panels_offer_the_add_button_only_where_an_entry_form_exists() {
+    let mut f = Fixture::new();
+    f.app.drawer.open = false;
+    for (section, offered) in [
+        (Section::Tasks, true),
+        (Section::Sessions, false),
+        (Section::Approvals, false),
+    ] {
+        select(&mut f, section, None);
+        let texts = Fixture::texts(&f.frame(vec![]));
+        let title = format!("{} 목록", section.label());
+        assert!(
+            texts.iter().any(|text| text == &title),
+            "The {title} panel must be open: {texts:?}"
+        );
+        assert_eq!(
+            texts.iter().any(|text| text == "＋"),
+            offered,
+            "Add button in {title}: {texts:?}"
+        );
+    }
+    f.shutdown();
+}
+
+#[test]
+fn activity_log_names_events_in_korean_and_keeps_the_stored_kind_recoverable() {
+    // User decision 2026-12-07: the log shows a display name, the record keeps
+    // its kind. The hover text is the reverse lookup, so every name must lead
+    // back to exactly one kind.
+    for (kind, label) in crate::app::EVENT_LABELS {
+        assert_eq!(crate::app::event_label(kind), *label);
+        assert_eq!(crate::app::event_kind(label), Some(*kind), "{label} must name one kind");
+        assert!(crate::app::event_kind(kind).is_none(), "{kind} must not double as a name");
+    }
+    // A kind without a name is shown as stored instead of being dropped.
+    assert_eq!(crate::app::event_label("FixtureUnlistedEvent"), "FixtureUnlistedEvent");
+    assert!(crate::app::event_kind("내보내기를 완료했습니다.").is_none());
+
+    // Opening a new project seeds its defaults, which the service reports as a
+    // `ConfigurationSeeded` event. The log line must be the display name.
+    let mut f = Fixture::configured_seeded(
+        |_| ServiceConfig::default(),
+        |path| {
+            drop(artex_store::Store::create_project(path, "Event name fixture").unwrap());
+        },
+    );
+    f.frame(vec![]);
+    let notices = f.app.notices.iter().cloned().collect::<Vec<_>>();
+    assert!(
+        notices.iter().any(|notice| notice == "기본 설정 준비"),
+        "The seeded-defaults event must appear by its display name: {notices:?}"
+    );
+    assert!(
+        !notices
+            .iter()
+            .any(|notice| crate::app::EVENT_LABELS.iter().any(|(kind, _)| kind == notice)),
+        "No listed event may appear by its stored kind: {notices:?}"
+    );
+    f.shutdown();
+}

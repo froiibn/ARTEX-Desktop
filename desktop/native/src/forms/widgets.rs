@@ -60,8 +60,14 @@ fn target(state: &WidgetState<'_>, path: &[String]) -> Value {
     json!({"form_token":state.token,"collection":state.collection,"id":state.selected,"path":path})
 }
 
+/// A form row labeled by a field key. The label is the display name from
+/// `schema::label`; when that differs from the key, the key is the label's hover
+/// text, so the name the request and the contract use is not lost.
+pub(super) fn key_row<R>(ui: &mut Ui, key: &str, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    crate::theme::field_row_hint(ui, schema::label(key), schema::original(key), contents)
+}
 fn secret(ui: &mut Ui, key: &str, value: &mut Value, path: &[String], state: &mut WidgetState<'_>) {
-    crate::theme::field_row(ui, schema::label(key), |ui| {
+    key_row(ui, key, |ui| {
         secret_controls(ui, key, value, path, state);
     });
 }
@@ -95,7 +101,7 @@ fn secret_controls(
     ui.horizontal_wrapped(|ui| {
         ui.add_enabled(
             !waiting && state.can_secret,
-            egui::TextEdit::singleline(buffer)
+            crate::theme::line_edit(ui, buffer)
                 .password(true)
                 .desired_width(ui.available_width().min(280.0))
                 .hint_text("새 비밀 값 (로컬 보관소에 저장)"),
@@ -217,7 +223,7 @@ fn dictionary(
     let buffer_key = format!("new-key:{}", path_key(path));
     let new = state.secrets.entry(buffer_key).or_default();
     ui.horizontal_wrapped(|ui| {
-        ui.add(egui::TextEdit::singleline(new).hint_text("새 키 이름"));
+        ui.add(crate::theme::line_edit(ui, new).hint_text("새 키 이름"));
         if ui.button("항목 추가").clicked() && !new.trim().is_empty() {
             value
                 .as_object_mut()
@@ -292,7 +298,7 @@ fn schema_builder(ui: &mut Ui, value: &mut Value, path: &[String], state: &mut W
                     .as_array()
                     .is_some_and(|a| a.iter().any(|v| v == &key));
                 let mut required_now = required;
-                ui.checkbox(&mut required_now, "필수 입력");
+                crate::theme::labeled_checkbox(ui, &mut required_now, "필수 입력");
                 if required_now != required {
                     if !value["required"].is_array() {
                         value["required"] = json!([]);
@@ -375,7 +381,7 @@ fn schema_builder(ui: &mut Ui, value: &mut Value, path: &[String], state: &mut W
                         "string" | "integer" | "number" | "boolean"
                     ) {
                         let mut enabled = property.get("default").is_some();
-                        if ui.checkbox(&mut enabled, "기본값 사용").changed() {
+                        if crate::theme::labeled_checkbox(ui, &mut enabled, "기본값 사용").changed() {
                             if enabled {
                                 property["default"] = schema::empty(&json!({"type":selected}));
                             } else {
@@ -401,7 +407,7 @@ fn schema_builder(ui: &mut Ui, value: &mut Value, path: &[String], state: &mut W
                     property["description"] = json!("");
                 }
                 if let Value::String(s) = &mut property["description"] {
-                    ui.add(egui::TextEdit::singleline(s).hint_text("매개변수 설명"));
+                    ui.add(crate::theme::line_edit(ui, s).hint_text("매개변수 설명"));
                 }
                 if ui.button("이 매개변수 삭제").clicked() {
                     removed = Some(key.clone());
@@ -417,7 +423,7 @@ fn schema_builder(ui: &mut Ui, value: &mut Value, path: &[String], state: &mut W
     let key = format!("schema-key:{}", path_key(path));
     let draft = state.secrets.entry(key).or_default();
     ui.horizontal_wrapped(|ui| {
-        ui.add(egui::TextEdit::singleline(draft).hint_text("새 매개변수 이름"));
+        ui.add(crate::theme::line_edit(ui, draft).hint_text("새 매개변수 이름"));
         if ui.button("매개변수 추가").clicked() && !draft.trim().is_empty() {
             value["properties"]
                 .as_object_mut()
@@ -454,7 +460,7 @@ pub(super) fn field(
         let resolved=schema::resolve(schema_value);
         let alternate=resolved["anyOf"].as_array().or_else(||resolved["oneOf"].as_array())
             .into_iter().flatten().map(schema::resolve).find(|v|v["type"]!="null");
-        crate::theme::field_row(ui,schema::label(key),|ui| {
+        key_row(ui, key, |ui| {
             ui.weak("선택 안 함");
             if let Some(alternate)=alternate {
                 if ui.button("값 설정").clicked() {*value=schema::empty(&alternate);}
@@ -494,9 +500,11 @@ pub(super) fn field(
         let mut checked = value.as_bool().unwrap_or(false);
         ui.scope(|ui| {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-            let response = ui.checkbox(&mut checked, schema::label(key));
+            let response = crate::theme::labeled_checkbox(ui, &mut checked, schema::label(key));
             if key == "approval_bypass" {
                 response.clone().on_hover_text("작업 공간의 내부 실행 승인과 모델 심사를 생략합니다. 명시적 거부·계획 승인·범위 제한·사용자 질문은 유지합니다. 상단 Bypass 도구 모음과 같은 저장 설정입니다.");
+            } else if let Some(original) = schema::original(key) {
+                response.clone().on_hover_text(original);
             }
             if response.changed() {
                 *value = json!(checked);
@@ -531,7 +539,7 @@ pub(super) fn field(
         choices = strings.iter().map(|s| json!(s)).collect();
     }
     if !choices.is_empty() {
-        crate::theme::field_row(ui, &schema::label(key), |ui| {
+        key_row(ui, key, |ui| {
             egui::ComboBox::from_id_salt((state.token, path_key(path)))
                 .width(ui.available_width())
                 .selected_text(schema::field_enum_label(key,value.as_str().unwrap_or("선택")))
@@ -563,7 +571,7 @@ pub(super) fn field(
             "asset" => "assets",
             _ => "",
         };
-        crate::theme::field_row(ui, &schema::label(key), |ui| {
+        key_row(ui, key, |ui| {
             let selected = state
                 .references
                 .iter()
@@ -588,8 +596,12 @@ pub(super) fn field(
     }
     if schema["type"] == "boolean" {
         let mut checked = value.as_bool().unwrap_or(false);
-        if ui.checkbox(&mut checked, schema::label(key)).changed() {
+        let response = crate::theme::labeled_checkbox(ui, &mut checked, schema::label(key));
+        if response.changed() {
             *value = json!(checked);
+        }
+        if let Some(original) = schema::original(key) {
+            response.on_hover_text(original);
         }
         return;
     }
@@ -598,7 +610,7 @@ pub(super) fn field(
             .as_str()
             .and_then(|s| s.parse::<u64>().ok())
             .unwrap_or(0);
-        crate::theme::field_row(ui, &schema::label(key), |ui| {
+        key_row(ui, key, |ui| {
             if ui.add(egui::DragValue::new(&mut number).speed(1)).changed() {
                 *value = json!(number.to_string());
             }
@@ -607,7 +619,7 @@ pub(super) fn field(
     }
     if matches!(schema["type"].as_str(), Some("integer" | "number")) {
         let mut number = value.as_f64().unwrap_or(0.0);
-        crate::theme::field_row(ui, &schema::label(key), |ui| {
+        key_row(ui, key, |ui| {
             if ui.add(egui::DragValue::new(&mut number).speed(1)).changed() {
                 *value = if number.fract() == 0.0 {
                     json!(number as i64)
@@ -645,7 +657,7 @@ pub(super) fn field(
                     json!(r.id)
                 };
                 let mut on = value.as_array().unwrap().contains(&selected);
-                if ui.checkbox(&mut on, &r.label).changed() {
+                if crate::theme::labeled_checkbox(ui, &mut on, &r.label).changed() {
                     let items = value.as_array_mut().unwrap();
                     items.retain(|v| v != &selected);
                     if on {
@@ -732,6 +744,9 @@ pub(super) fn field(
                             });
                     } else {
                         crate::theme::group(ui, title, |ui| {
+                            // A group of checkboxes alone would shrink to its
+                            // text; every group card spans the form instead.
+                            ui.set_width(ui.available_width());
                             field(ui, "", value, &group_schema, path, state, depth + 1);
                         });
                     }
@@ -742,7 +757,7 @@ pub(super) fn field(
             ui.vertical(|ui| {
                 if !key.is_empty() && !matches!(key, "p" | "patch" | "input") {
                     ui.add_space(6.0);
-                    ui.strong(schema::label(key));
+                    crate::theme::strong_label(ui, schema::label(key));
                     ui.add_space(4.0);
                 }
                 let mut ordered = props.iter().collect::<Vec<_>>();
@@ -782,8 +797,9 @@ pub(super) fn field(
                             .is_some_and(|r| r.iter().any(|v| v == name))
                     {
                         let mut activate = false;
-                        crate::theme::field_row(ui, schema::label(name), |ui| {
-                            activate = ui.small_button("설정 추가").clicked();
+                        key_row(ui, name, |ui| {
+                            // Same height as every other control in the form.
+                            activate = ui.button("설정 추가").clicked();
                         });
                         if !activate {
                             continue;
@@ -838,8 +854,8 @@ pub(super) fn field(
                 );
             });
         } else {
-            crate::theme::field_row(ui, &schema::label(key), |ui| {
-                ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY));
+            key_row(ui, key, |ui| {
+                ui.add(crate::theme::line_edit(ui, text).desired_width(f32::INFINITY));
             });
         }
     }

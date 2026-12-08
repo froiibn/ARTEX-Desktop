@@ -409,7 +409,7 @@ pub(crate) fn show_card(ui: &mut egui::Ui, status: &AnalysisStatus) {
     };
     surface_frame(ui.style()).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
-            ui.strong("분석 상태");
+            crate::theme::strong_label(ui, "분석 상태");
             badge(ui, status.headline, tone);
         });
         ui.add(egui::Label::new(&status.detail).wrap());
@@ -454,7 +454,7 @@ pub(crate) fn show_card(ui: &mut egui::Ui, status: &AnalysisStatus) {
             ui.add(egui::Label::new(note).wrap());
         }
         if !status.failures.is_empty() {
-            ui.strong("저장된 실행 실패 원인");
+            crate::theme::strong_label(ui, "저장된 실행 실패 원인");
             for (kind, count) in &status.failures {
                 ui.add(egui::Label::new(format!("{} · {count}건", kind.label())).wrap());
             }

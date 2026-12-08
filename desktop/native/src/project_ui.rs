@@ -66,6 +66,28 @@ fn target_of<'a>(s: &'a Snapshot, run: &Record) -> Option<&'a Record> {
             .is_some_and(|id| c.data["task_id"] == id)
     })
 }
+/// Display name of a target's stored `kind` on its detail page. Target
+/// normalization stores "ip" or "domain"; those two are named and any other
+/// stored value is shown as it is. The caller keeps the stored word on hover.
+fn target_kind_label(kind: &str) -> &str {
+    match kind {
+        "ip" => "IP",
+        "domain" => "도메인",
+        other => other,
+    }
+}
+#[cfg(test)]
+mod target_kind_tests {
+    /// Only the two kinds the normalization writes are renamed; an unknown
+    /// stored kind must reach the screen unchanged instead of being hidden.
+    #[test]
+    fn target_kind_chip_names_the_two_stored_kinds_and_passes_others_through() {
+        assert_eq!(super::target_kind_label("ip"), "IP");
+        assert_eq!(super::target_kind_label("domain"), "도메인");
+        assert_eq!(super::target_kind_label("cidr"), "cidr");
+        assert_eq!(super::target_kind_label(""), "");
+    }
+}
 fn enabled(target: &Record) -> bool {
     target.data["lifecycle"] == "active" && target.data["inclusion"] == "included"
 }
@@ -74,7 +96,7 @@ impl ProjectUi {
         self.scope_drafts.remove(target);
     }
     fn scope_editor(&mut self, ui: &mut egui::Ui, target: &Record, effects: &mut Vec<Effect>) {
-        ui.collapsing("현재 허용 범위",|ui|{ui.monospace(target.data["scope_policy"].to_string());let draft=self.scope_drafts.entry(target.header.id.clone()).or_insert_with(||ScopeDraft::from(target));ui.add_enabled_ui(!self.read_only&&!self.pending,|ui|{ui.horizontal_wrapped(|ui|{ui.selectable_value(&mut draft.mode,"host".into(),"호스트 전체");ui.selectable_value(&mut draft.mode,"url".into(),"URL 범위");});if draft.mode=="url"{ui.horizontal_wrapped(|ui|{egui::ComboBox::from_id_salt("scope-scheme").selected_text(&draft.scheme).show_ui(ui,|ui|{ui.selectable_value(&mut draft.scheme,"https".into(),"https");ui.selectable_value(&mut draft.scheme,"http".into(),"http");});ui.label("포트");ui.add(egui::DragValue::new(&mut draft.port).range(1..=u16::MAX));});crate::theme::field_row(ui,"허용 경로",|ui|{ui.add(egui::TextEdit::singleline(&mut draft.path).desired_width(f32::INFINITY));});}if target.data["kind"]=="domain"{ui.checkbox(&mut draft.subdomains,"하위 도메인 포함");}if crate::theme::secondary_button(ui,"범위 저장 · 실행 정리 후 적용").clicked(){effects.push(Effect::ProjectPinned{action:Mutation::SetScope{target_id:target.header.id.clone(),policy:json!({"mode":draft.mode,"scheme":draft.scheme,"port":draft.port,"path":draft.path,"include_subdomains":draft.subdomains})},expected:vec![draft.expected.clone()]});}});if ui.button("현재 범위 다시 불러오기").clicked(){*draft=ScopeDraft::from(target);}ui.small("범위 변경은 실행과 외부 자원을 정리한 뒤 반영합니다. 다른 변경과 충돌하면 현재 범위를 다시 불러오세요.");});
+        ui.collapsing("현재 허용 범위",|ui|{ui.monospace(target.data["scope_policy"].to_string());let draft=self.scope_drafts.entry(target.header.id.clone()).or_insert_with(||ScopeDraft::from(target));ui.add_enabled_ui(!self.read_only&&!self.pending,|ui|{ui.horizontal_wrapped(|ui|{ui.selectable_value(&mut draft.mode,"host".into(),"호스트 전체");ui.selectable_value(&mut draft.mode,"url".into(),"URL 범위");});if draft.mode=="url"{ui.horizontal_wrapped(|ui|{egui::ComboBox::from_id_salt("scope-scheme").selected_text(&draft.scheme).show_ui(ui,|ui|{ui.selectable_value(&mut draft.scheme,"https".into(),"https");ui.selectable_value(&mut draft.scheme,"http".into(),"http");});ui.label("포트");ui.add(egui::DragValue::new(&mut draft.port).range(1..=u16::MAX));});crate::theme::field_row(ui,"허용 경로",|ui|{ui.add(crate::theme::line_edit(ui, &mut draft.path).desired_width(f32::INFINITY));});}if target.data["kind"]=="domain"{crate::theme::labeled_checkbox(ui,&mut draft.subdomains,"하위 도메인 포함");}if crate::theme::secondary_button(ui,"범위 저장 · 실행 정리 후 적용").clicked(){effects.push(Effect::ProjectPinned{action:Mutation::SetScope{target_id:target.header.id.clone(),policy:json!({"mode":draft.mode,"scheme":draft.scheme,"port":draft.port,"path":draft.path,"include_subdomains":draft.subdomains})},expected:vec![draft.expected.clone()]});}});if ui.button("현재 범위 다시 불러오기").clicked(){*draft=ScopeDraft::from(target);}ui.small("범위 변경은 실행과 외부 자원을 정리한 뒤 반영합니다. 다른 변경과 충돌하면 현재 범위를 다시 불러오세요.");});
     }
 
     #[cfg(test)]
@@ -121,12 +143,27 @@ impl ProjectUi {
             .into_iter()
             .filter(|r| r.data["target_id"] == target && r.data["kind"] == "check")
             .count();
-        ui.label(format!("실행 중 {active} · 에이전트 응답 대기 {pending} · 저장 실행 {} · 실패·중단 {failed} · 검사 기록 {checks}",runs.len()));
+        // Same five stored counts as before, as counters instead of one
+        // run-on sentence. No count is derived or hidden here.
+        theme::stat_row(ui, &[
+            ("실행 중", active.to_string()),
+            ("에이전트 응답 대기", pending.to_string()),
+            ("저장 실행", runs.len().to_string()),
+            ("실패·중단", failed.to_string()),
+            ("검사 기록", checks.to_string()),
+        ]);
         ui.small(if checks == 0 {
             "미검증 · 검사 기록이 없습니다. 발견 0건은 안전함을 뜻하지 않습니다."
         } else {
             "부분 검사 · 실행 종료와 검사 범위 전체 검증을 구분하세요."
         });
+        // Five zeros alone do not say what to do next. Shown only while the
+        // stored counts above are all empty; it names the existing button and
+        // adds no state of its own.
+        if runs.is_empty() && checks == 0 {
+            ui.add_space(8.0);
+            ui.weak("아직 이 대상의 분석 실행이 없습니다. 위의 ‘새 분석 대화’에서 분석을 시작할 수 있습니다.");
+        }
     }
     pub fn targets(
         &mut self,
@@ -137,7 +174,7 @@ impl ProjectUi {
     ) {
         let Some(t) = target else {
             ui.add_space(12.0);
-            ui.label(egui::RichText::new("분석 대상 추가").size(28.0).strong());
+            ui.label(crate::theme::strong_text(ui, "분석 대상 추가", crate::theme::TEXT_PAGE));
             ui.weak("도메인·IP·URL을 등록하고 대상별 검사와 보고서를 관리하세요.");
             ui.add_space(24.0);
             self.add_target_form(ui, effects);
@@ -147,14 +184,17 @@ impl ProjectUi {
         let p = theme::palette(ui.visuals().dark_mode);
         ui.horizontal_wrapped(|ui| {
             theme::icon(ui, Icon::Target, 30.0);
-            ui.label(egui::RichText::new(text(&t.data, "canonical_address")).size(28.0).strong());
-            theme::badge(ui, text(&t.data,"kind"), BadgeTone::Neutral);
+            ui.label(crate::theme::strong_text(ui, text(&t.data, "canonical_address"), crate::theme::TEXT_PAGE));
+            let kind = text(&t.data,"kind");
+            let shown = target_kind_label(kind);
+            let chip = theme::badge(ui, shown, BadgeTone::Neutral);
+            if shown != kind { chip.on_hover_text(kind); }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("대상 설정", |ui| {
                     ui.set_min_width(330.0);
                     ui.menu_button("새 대상 추가", |ui| self.add_target_form(ui,effects));
                     ui.separator();
-                    ui.strong("대상 설정");
+                    crate::theme::strong_label(ui, "대상 설정");
                     self.target_controls(ui,s,t,effects);
                     self.scope_editor(ui,t,effects);
                 });
@@ -208,7 +248,7 @@ impl ProjectUi {
             if ui
                 .add_enabled(
                     !self.read_only && !self.pending,
-                    egui::Checkbox::new(&mut include, "분석 범위에 포함"),
+                    crate::theme::checkbox(&mut include, "분석 범위에 포함"),
                 )
                 .changed()
             {
@@ -318,7 +358,7 @@ impl ProjectUi {
                     ui.push_id(&obs.header.id, |ui| {
                         let host = text(&obs.data["source_snapshot"], "host");
                         ui.horizontal_wrapped(|ui| {
-                            ui.strong(host);
+                            crate::theme::strong_label(ui, host);
                             ui.label(text(&obs.data["source_snapshot"], "asset_type"));
                             if let Some(asset) = obs.data["asset_id"]
                                 .as_str()
@@ -570,7 +610,7 @@ impl ProjectUi {
             .collect::<Vec<_>>();
         reports.sort_by_key(|r| std::cmp::Reverse(r.header.commit_seq.parse::<u64>().unwrap_or(0)));
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("종합 분석 보고서").size(26.0).strong());
+            ui.label(crate::theme::strong_text(ui, "종합 분석 보고서", crate::theme::TEXT_TITLE));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if let Some(r)=self.selected_reports.get(id).and_then(|rid|s.get("target_reports",rid)).or_else(||reports.first().copied()).filter(|r|r.data["state"]=="published") {
                 if crate::theme::secondary_button(ui, "Markdown 내보내기").clicked() {
@@ -586,7 +626,7 @@ impl ProjectUi {
                 ui.menu_button("보고서 관리",|ui| {
                     ui.set_min_width(360.0); ui.set_max_width(460.0);
                     self.report_controls(ui,s,t,effects);
-                    ui.separator(); ui.strong("발행 이력");
+                    ui.separator(); crate::theme::strong_label(ui, "발행 이력");
         for r in &reports {
             let label = format!(
                 "{} · 개정 {} · 기준 {} · {}",
@@ -665,7 +705,7 @@ impl ProjectUi {
     fn report_controls(&mut self,ui:&mut egui::Ui,s:&Snapshot,t:&Record,effects:&mut Vec<Effect>) {
         let id=&t.header.id;
         let filter = self.report_filters.entry(id.clone()).or_default();
-        ui.collapsing("보고서 대상 기록 선택",|ui|{ui.small("전체 기록이 기본값입니다. 선택한 분석 요청 또는 기간으로 보고서를 좁힐 수 있습니다.");let batches=s.records("analysis_task_contexts").into_iter().filter(|c|c.data["target_id"]==*id).filter_map(|c|c.data["batch_id"].as_str()).collect::<std::collections::BTreeSet<_>>();for batch in batches{let mut selected=filter.batch_ids.iter().any(|id|id==batch);let name=s.get("analysis_batches",batch).map(|b|format!("{} · {}",text(&b.data,"requested_at"),text(&b.data,"state"))).unwrap_or_else(||batch.into());if ui.add_enabled(!self.read_only,egui::Checkbox::new(&mut selected,name)).changed(){if selected{filter.batch_ids.push(batch.into());}else{filter.batch_ids.retain(|id|id!=batch);}}}let mut since=filter.since.clone().unwrap_or_default();let mut until=filter.until.clone().unwrap_or_default();crate::theme::field_row(ui,"시작 시각 (선택)",|ui|{ui.add(egui::TextEdit::singleline(&mut since).hint_text("ISO 8601 · 시차 포함"));});crate::theme::field_row(ui,"종료 시각 (선택)",|ui|{ui.add(egui::TextEdit::singleline(&mut until).hint_text("ISO 8601 · 시차 포함"));});filter.since=(!since.trim().is_empty()).then_some(since);filter.until=(!until.trim().is_empty()).then_some(until);if ui.button("전체 기록으로 되돌리기").clicked(){*filter=ReportFilter::default();}});
+        ui.collapsing("보고서 대상 기록 선택",|ui|{ui.small("전체 기록이 기본값입니다. 선택한 분석 요청 또는 기간으로 보고서를 좁힐 수 있습니다.");let batches=s.records("analysis_task_contexts").into_iter().filter(|c|c.data["target_id"]==*id).filter_map(|c|c.data["batch_id"].as_str()).collect::<std::collections::BTreeSet<_>>();for batch in batches{let mut selected=filter.batch_ids.iter().any(|id|id==batch);let name=s.get("analysis_batches",batch).map(|b|format!("{} · {}",text(&b.data,"requested_at"),text(&b.data,"state"))).unwrap_or_else(||batch.into());if ui.add_enabled(!self.read_only,crate::theme::checkbox(&mut selected,name)).changed(){if selected{filter.batch_ids.push(batch.into());}else{filter.batch_ids.retain(|id|id!=batch);}}}let mut since=filter.since.clone().unwrap_or_default();let mut until=filter.until.clone().unwrap_or_default();crate::theme::field_row(ui,"시작 시각 (선택)",|ui|{ui.add(crate::theme::line_edit(ui, &mut since).hint_text("ISO 8601 · 시차 포함"));});crate::theme::field_row(ui,"종료 시각 (선택)",|ui|{ui.add(crate::theme::line_edit(ui, &mut until).hint_text("ISO 8601 · 시차 포함"));});filter.since=(!since.trim().is_empty()).then_some(since);filter.until=(!until.trim().is_empty()).then_some(until);if ui.button("전체 기록으로 되돌리기").clicked(){*filter=ReportFilter::default();}});
         let filter = filter.clone();
         if ui.add_enabled_ui(
                 !self.read_only && !self.pending && t.data["lifecycle"] == "active",
@@ -735,8 +775,10 @@ impl ProjectUi {
             ]) {
                 ui.weak(label);
                 let p=theme::palette(ui.visuals().dark_mode);
-                let color=match tone {BadgeTone::Success=>p.success,BadgeTone::Warning=>p.warning,_=>p.text};
-                ui.label(egui::RichText::new(value.to_string()).size(24.0).strong().color(color));
+                // A count of zero is not a result to flag. The tone colors the
+                // number only once there is something behind it.
+                let color=match tone {BadgeTone::Success if value>0=>p.success,BadgeTone::Warning if value>0=>p.warning,_=>p.text};
+                ui.label(crate::theme::strong_text(ui, value.to_string(), crate::theme::TEXT_STAT).color(color));
             }
         });
         ui.add_space(10.0);
@@ -769,7 +811,7 @@ impl ProjectUi {
                 .selected_text(section.and_then(|i| SECTIONS.get(i).copied()).unwrap_or("전체 보고서"))
                 .show_ui(ui, |ui| choices(ui, section));
         } else {
-            ui.strong("보고서 목차");
+            crate::theme::strong_label(ui, "보고서 목차");
             ui.separator();
             choices(ui, section);
         }
@@ -796,7 +838,7 @@ impl ProjectUi {
         ui.menu_button(label, |ui| {
             ui.set_min_width(300.0); ui.set_max_width(440.0);
         ui.horizontal_wrapped(|ui| {
-            ui.strong(if ids.is_empty() {
+            crate::theme::strong_label(ui, if ids.is_empty() {
                 "일반 대화"
             } else {
                 "대상 분석"
@@ -811,7 +853,7 @@ impl ProjectUi {
                 if ui
                     .add_enabled(
                         !self.read_only,
-                        egui::Checkbox::new(&mut selected, display_name(t)),
+                        crate::theme::checkbox(&mut selected, display_name(t)),
                     )
                     .changed()
                 {
