@@ -89,7 +89,12 @@ impl NativeApp {
             .pending
             .values()
             .any(|p| bypass_pending(p, &view.workspace.scope));
-        ui.small(self.workspace_title(&view));
+        // The settings store has no project name to show, and Bypass is
+        // consent given for one project, so those two entries are left out.
+        let settings_only = self.settings_only();
+        if !settings_only {
+            ui.small(self.workspace_title(&view));
+        }
         if ui
             .add_enabled(
                 self.workspace_choices_enabled(),
@@ -114,7 +119,8 @@ impl NativeApp {
         if view.workspace.read_only {
             ui.weak("읽기 전용");
         }
-        if ui
+        if !settings_only
+            && ui
             .add_enabled(
                 !view.workspace.read_only && !pending,
                 egui::Button::new(if bypass {
@@ -163,7 +169,7 @@ impl NativeApp {
             self.set_details_open(!self.details_open());
             ui.close();
         }
-        if ui.button("추가 관리").clicked() {
+        if self.management_available() && ui.button("추가 관리").clicked() {
             self.drawer.toggle(DrawerTab::Management);
             ui.close();
         }
@@ -172,31 +178,85 @@ impl NativeApp {
             ui.close();
         }
     }
+    /// Directory of the settings store inside the app profile. It lies
+    /// outside `projects/` and is never added to the recent list, so project
+    /// discovery does not find it.
+    pub(crate) fn settings_root(&self) -> PathBuf {
+        self.profile.join("settings-project")
+    }
+    /// Whether the open store is the settings store rather than a project.
+    pub(crate) fn settings_only(&self) -> bool {
+        self.settings_store.as_ref().is_some_and(|root| {
+            self.handle
+                .view()
+                .is_some_and(|view| &view.workspace.root == root)
+        })
+    }
+    /// Whether 추가 관리 may be offered for the screen in front. Its
+    /// operations belong to that screen. Over the settings store only the
+    /// shared screens have any that apply (model list, MCP tool refresh, web
+    /// search test and the like); the project list shown there has none.
+    pub(crate) fn management_available(&self) -> bool {
+        !self.settings_only()
+            || (!self.project_home && SHARED_SETTINGS_SECTIONS.contains(&self.section))
+    }
+    /// Shows one of the shared configuration screens.
+    ///
+    /// These screens read the projection of the common settings in the open
+    /// store, and a change is committed there before the common catalog is
+    /// sealed (`shared_settings.rs`), so some store has to be open. With a
+    /// project open that is the project, as before. Without one this opens a
+    /// profile-owned store that exists only for this purpose (user decision
+    /// 2026-12-09: the common settings were unreachable until a project
+    /// existed). It goes through the ordinary Open action, so projection,
+    /// recovery and the single writer are the ones every project uses, and
+    /// the next project to open receives the settings the same way as today.
+    pub(crate) fn open_shared_settings(&mut self, section: Section) {
+        if self.handle.view().is_some() {
+            self.navigate(section);
+            return;
+        }
+        if workspace_choice_route(self.handle.status().phase, self.workspace_transition_pending())
+            != WorkspaceChoiceRoute::OpenNow
+        {
+            self.workspace_choice_busy();
+            return;
+        }
+        let path = self.settings_root();
+        // Same marker project discovery uses. An existing store is opened as
+        // it is; a damaged one reports its error and is never replaced by an
+        // empty store.
+        let mode = if path.join("project.json").is_file() {
+            OpenMode::ProjectExisting
+        } else {
+            OpenMode::ProjectCreate { name: "공통 설정".into() }
+        };
+        self.settings_section = Some(section);
+        self.submit(
+            NativeAction::Open(OpenOptions { path: path.clone(), mode, read_only: false }),
+            Purpose::Open(path),
+        );
+    }
     fn reference_settings(&mut self, ui: &mut egui::Ui) {
         let view = self.handle.view();
         ui.separator();
-        ui.add_enabled_ui(view.is_some(), |ui| {
+        // Without an open store the entries open the settings store first,
+        // which is refused while another transition is in flight.
+        ui.add_enabled_ui(view.is_some() || self.workspace_choices_enabled(), |ui| {
             egui::containers::menu::MenuButton::from_button(
                 egui::Button::new("⚙  공통 설정").min_size(egui::vec2(ui.available_width(), 34.0)),
             )
             .ui(ui, |ui| {
-                for section in [
-                    Section::Models,
-                    Section::Agents,
-                    Section::Tools,
-                    Section::Mcp,
-                    Section::Skills,
-                    Section::Settings,
-                ] {
+                for section in SHARED_SETTINGS_SECTIONS {
                     if ui.button(section.label()).clicked() {
-                        self.navigate(section);
+                        self.open_shared_settings(section);
                         ui.close();
                     }
                 }
             })
             .0
             .on_disabled_hover_text(
-                "프로젝트를 열면 모든 프로젝트가 공유하는 설정을 변경할 수 있습니다.",
+                "프로젝트 전환이나 저장·정리가 끝나면 설정을 열 수 있습니다.",
             );
         });
         let model = view.as_ref().and_then(|v| {
@@ -236,7 +296,11 @@ impl NativeApp {
         // like the others, so it keeps the section list and the project
         // switcher (user decision, 2026-12-08). Without an open project the
         // earlier rule is preserved unchanged.
-        let home = self.project_home || (view.is_none() && self.section == Section::Overview);
+        // The settings store is not a project either: next to its screens the
+        // panel keeps listing the projects instead of project sections.
+        let home = self.project_home
+            || self.settings_only()
+            || (view.is_none() && self.section == Section::Overview);
         let busy = !self.workspace_choices_enabled();
         let projects = self.projects.clone();
         let current = view.as_ref().map(|v| v.workspace.root.clone());

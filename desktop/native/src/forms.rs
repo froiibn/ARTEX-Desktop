@@ -282,6 +282,9 @@ pub struct Forms {
     requests: Vec<(String, Value)>,
     workspace: Option<String>,
     read_only: bool,
+    /// The open store is the settings store: values that belong to one
+    /// project are not offered (see `widgets::field`).
+    shared_only: bool,
 }
 
 impl Forms {
@@ -398,6 +401,9 @@ impl Forms {
     }
     pub fn set_read_only(&mut self, read_only: bool) {
         self.read_only = read_only;
+    }
+    pub fn set_shared_only(&mut self, shared_only: bool) {
+        self.shared_only = shared_only;
     }
     pub fn set_model_test_result_for(&mut self, token: &str, value: &Value) {
         if let Some(e) = self
@@ -769,7 +775,8 @@ impl Forms {
                 | "notification_channels" | "intercept_rules"
         ) {
             ui.weak("모델·일반 설정·에이전트·도구·MCP·스킬·전역 정책·알림 채널은 모든 작업 공간에서 공통으로 사용합니다.");
-            if collection == "settings" {
+            // Bypass itself is not offered in the settings store.
+            if collection == "settings" && !self.shared_only {
                 ui.weak("도구 승인 생략(Bypass)은 현재 작업 공간에만 적용됩니다.");
             }
         }
@@ -832,6 +839,7 @@ impl Forms {
                 requests: &mut self.requests,
                 can_secret: allowed.contains("native.secret.set"),
                 invalid_secret: false,
+                shared_only: self.shared_only,
             };
             widgets::field(
                 ui,
@@ -1078,6 +1086,7 @@ fn extra_field(
         requests,
         can_secret: allowed.contains("native.secret.set"),
         invalid_secret: false,
+        shared_only: false,
     };
     ui.add_enabled_ui(!allowed.is_empty(), |ui| {
         widgets::field(

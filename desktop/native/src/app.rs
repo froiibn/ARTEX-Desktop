@@ -157,6 +157,12 @@ pub struct NativeApp {
     recent: Vec<PathBuf>,
     projects: Vec<crate::project_library::ProjectEntry>,
     project_home: bool,
+    /// Root of the profile-owned settings store while it is the open store;
+    /// see `open_shared_settings`. It is storage for the shared configuration
+    /// screens only and is never presented as a project.
+    settings_store: Option<PathBuf>,
+    /// Screen to show once the settings store has opened.
+    settings_section: Option<Section>,
     project_name_focus: bool,
     project_open_read_only: bool,
     profile: PathBuf,
@@ -279,6 +285,8 @@ impl NativeApp {
             recent,
             projects,
             project_home: true,
+            settings_store: None,
+            settings_section: None,
             project_name_focus: true,
             project_open_read_only: false,
             profile,
@@ -499,7 +507,7 @@ impl NativeApp {
                 if self.handle.status().phase == ServicePhase::Closed {
                     self.submit(NativeAction::Open(options), Purpose::Open(path));
                 } else {
-                    self.incoming_workspace = Some(options);
+                    self.confirm_project_switch(options);
                 }
             } else {
                 self.notices.push_back(
@@ -513,26 +521,7 @@ impl NativeApp {
         );
         self.power.tick();
         for notice in self.power.drain_notices() {
-            match notice {
-                PowerNotice::Suspend { ticket, fallback } => {
-                    self.suspended = true;
-                    self.pending.entry(ticket).or_insert(Purpose::Suspend);
-                    self.notices.push_back(
-                        if fallback {
-                            "절전 시간 차이를 감지했습니다. 프로젝트를 저장·종료합니다."
-                        } else {
-                            "OS 절전 알림을 받았습니다. 실행을 정리하고 저장합니다."
-                        }
-                        .into(),
-                    );
-                }
-                PowerNotice::Resume => {
-                    self.notices.push_back(
-                        "절전에서 복귀했습니다. 프로젝트를 명시적으로 다시 여세요.".into(),
-                    );
-                }
-                PowerNotice::Failed(error) => self.error = Some(error),
-            }
+            self.power_notice(notice);
         }
         for completion in self.handle.drain_completions() {
             let Some(purpose) = self.pending.remove(&completion.ticket) else {
@@ -585,19 +574,34 @@ impl NativeApp {
                         }
                     }
                     Purpose::Open(path) => {
-                        let preserve_drafts =
-                            self.suspended && self.last_workspace.as_ref() == Some(&path);
-                        self.last_workspace = Some(path.clone());
-                        self.last_read_only =
-                            self.handle.view().is_some_and(|v| v.workspace.read_only);
-                        self.suspended = false;
-                        if let Err(error) = crate::project_library::remember(&self.profile, &mut self.recent, &path) {
-                            self.notices.push_back(error.message);
-                            if !self.recent.contains(&path) { self.recent.insert(0, path.clone()); }
+                        // The settings store is not a project: it stays out
+                        // of the project list and is not what a resume after
+                        // suspension returns to.
+                        let settings = path == self.settings_root();
+                        let preserve_drafts = !settings
+                            && self.suspended
+                            && self.last_workspace.as_ref() == Some(&path);
+                        if settings {
+                            self.settings_store =
+                                self.handle.view().map(|v| v.workspace.root.clone());
+                            // Opening another store resets the forms below,
+                            // so drafts kept for a suspended project are gone
+                            // and its later reopening must not claim them.
+                            self.suspended = false;
+                        } else {
+                            self.settings_store = None;
+                            self.last_workspace = Some(path.clone());
+                            self.last_read_only =
+                                self.handle.view().is_some_and(|v| v.workspace.read_only);
+                            self.suspended = false;
+                            if let Err(error) = crate::project_library::remember(&self.profile, &mut self.recent, &path) {
+                                self.notices.push_back(error.message);
+                                if !self.recent.contains(&path) { self.recent.insert(0, path.clone()); }
+                            }
+                            self.refresh_projects();
+                            self.notices.push_back("프로젝트를 열었습니다.".into());
                         }
-                        self.refresh_projects();
                         self.project_home = false;
-                        self.notices.push_back("프로젝트를 열었습니다.".into());
                         if preserve_drafts {
                             self.notices.push_back("절전 전 초안을 유지했습니다. 중단된 요청 결과를 확인하고 충돌한 항목은 명시적으로 다시 불러오세요.".into());
                         } else {
@@ -612,6 +616,10 @@ impl NativeApp {
                         }
                         self.skill_catalog.clear();
                         self.command_read = None;
+                        if settings {
+                            self.section =
+                                self.settings_section.take().unwrap_or(Section::Models);
+                        }
                     }
                     Purpose::Projection {
                         method,
@@ -950,6 +958,7 @@ impl NativeApp {
                     }
                     Purpose::Close => {
                         self.project_home = true;
+                        self.settings_store = None;
                         self.selected.clear();
                         self.command_read = None;
                         self.skill_catalog.clear();
@@ -965,6 +974,7 @@ impl NativeApp {
                         }
                     }
                     Purpose::Suspend => {
+                        self.settings_store = None;
                         self.command_read = None;
                         self.forms.retire_async_operations();
                         self.panes.retire_async_operations();
@@ -1260,9 +1270,56 @@ impl NativeApp {
                             && options.read_only == view.workspace.read_only
                     });
                 if already_open { self.project_home = false; }
-                else { self.incoming_workspace = Some(options); }
+                else { self.confirm_project_switch(options); }
             }
             WorkspaceChoiceRoute::Busy => self.workspace_choice_busy(),
+        }
+    }
+    /// Asks before leaving the open project for `options`. Leaving the
+    /// settings store needs no question: it has no runs to settle, and its
+    /// edits are saved by each form's own save button, so it goes through the
+    /// same Close -> Open pipeline directly. Unsaved form drafts are dropped
+    /// either way, as the confirmation states for a project.
+    fn confirm_project_switch(&mut self, options: OpenOptions) {
+        if self.settings_only() && !self.workspace_transition_pending() {
+            self.next_workspace = Some(options);
+            self.close();
+        } else {
+            self.incoming_workspace = Some(options);
+        }
+    }
+    /// Applies one OS power notice. The suspend ticket is registered before
+    /// service completions are drained, so its completion finds its purpose.
+    fn power_notice(&mut self, notice: PowerNotice) {
+        match notice {
+            PowerNotice::Suspend { ticket, fallback } => {
+                // `suspended` offers to reopen the interrupted project and
+                // keeps its form drafts for that reopening. The settings
+                // store is not a project and runs nothing, so its suspension
+                // only returns to the project list. The field, not the open
+                // view, decides: the service may have closed the store before
+                // this notice is drawn.
+                if self.settings_store.is_some() {
+                    self.project_home = true;
+                } else {
+                    self.suspended = true;
+                }
+                self.pending.entry(ticket).or_insert(Purpose::Suspend);
+                self.notices.push_back(
+                    if fallback {
+                        "절전 시간 차이를 감지했습니다. 프로젝트를 저장·종료합니다."
+                    } else {
+                        "OS 절전 알림을 받았습니다. 실행을 정리하고 저장합니다."
+                    }
+                    .into(),
+                );
+            }
+            PowerNotice::Resume => {
+                self.notices.push_back(
+                    "절전에서 복귀했습니다. 프로젝트를 명시적으로 다시 여세요.".into(),
+                );
+            }
+            PowerNotice::Failed(error) => self.error = Some(error),
         }
     }
     fn workspace_choice_busy(&mut self) {
@@ -1824,6 +1881,15 @@ impl NativeApp {
             self.section,
             self.selected.get(&self.section).and_then(Option::as_deref),
         );
+        // The settings store only backs the shared configuration screens.
+        // Whatever asked for another screen (menu, shortcut, link) lands on
+        // the project list instead of showing project screens over a store
+        // that is not a project.
+        let settings_only = self.settings_only();
+        if settings_only && !workbench::SHARED_SETTINGS_SECTIONS.contains(&self.section) {
+            self.project_home = true;
+        }
+        self.forms.set_shared_only(settings_only);
         let mut source_submissions = self.draw_chrome(ctx);
         self.draw_navigation(ctx);
         let view = self.handle.view();

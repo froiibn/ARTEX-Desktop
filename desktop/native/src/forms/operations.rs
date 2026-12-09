@@ -531,6 +531,7 @@ impl SourceOperations {
                     requests: &mut reads,
                     can_secret: !view.workspace.read_only,
                     invalid_secret: false,
+                    shared_only: false,
                 };
                 input(
                     ui,

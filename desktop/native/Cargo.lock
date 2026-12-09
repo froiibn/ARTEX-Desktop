@@ -248,7 +248,7 @@ dependencies = [
 
 [[package]]
 name = "artex-native"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "artex-core",
  "artex-domain",

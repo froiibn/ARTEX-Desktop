@@ -501,6 +501,23 @@ fn overview_cards_share_one_height_and_reveal_older_rows_on_request() {
         rects.sort_by(|a, b| a.left().total_cmp(&b.left()));
         rects
     }
+    // The run panel is the full-width rounded surface under the two cards.
+    fn run_panel(out: &egui::FullOutput, below: f32) -> egui::Rect {
+        out.shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(r)
+                    if r.fill == crate::theme::palette(true).surface
+                        && r.corner_radius == egui::CornerRadius::same(10)
+                        && r.rect.top() > below =>
+                {
+                    Some(r.rect)
+                }
+                _ => None,
+            })
+            .min_by(|a, b| a.top().total_cmp(&b.top()))
+            .expect("The run panel must be painted under the cards")
+    }
     // The shared height applies one frame after a card changes, so settle
     // before measuring.
     fn balanced(f: &mut Fixture, step: &str) -> (egui::FullOutput, f32) {
@@ -514,6 +531,23 @@ fn overview_cards_share_one_height_and_reveal_older_rows_on_request() {
             (rects[0].top() - rects[1].top()).abs() < 0.5
                 && (rects[0].bottom() - rects[1].bottom()).abs() < 0.5,
             "{step}: overview cards must share one height: {rects:?}"
+        );
+        // One size, and one distance between all three panels: the cards
+        // used to be 62/38 wide and closer to each other than to the run
+        // panel below them.
+        assert!(
+            (rects[0].width() - rects[1].width()).abs() < 0.5,
+            "{step}: overview cards must share one width: {rects:?}"
+        );
+        let below = run_panel(&out, rects[0].bottom());
+        let (between, under) = (rects[1].left() - rects[0].right(), below.top() - rects[0].bottom());
+        assert!(
+            (between - under).abs() < 0.5,
+            "{step}: gap between the cards {between} must equal the gap above the run panel {under}"
+        );
+        assert!(
+            (below.left() - rects[0].left()).abs() < 0.5 && (below.right() - rects[1].right()).abs() < 0.5,
+            "{step}: the cards must span the run panel's width: {rects:?} {below:?}"
         );
         let height = rects[0].height();
         (out, height)
@@ -535,6 +569,30 @@ fn overview_cards_share_one_height_and_reveal_older_rows_on_request() {
     }
     assert!(has(&out, "더보기 · 3개") && has(&out, "더보기 · 5개"), "{:?}", Fixture::texts(&out));
     assert!(!has(&out, "접기"));
+    // The narrower equal card still shows all five table columns.
+    assert!(has(&out, "발견") && has(&out, "최근 분석"), "{:?}", Fixture::texts(&out));
+    // Each card carries its own add button in its header; the target one
+    // used to sit in the page header next to the project settings button.
+    let painted = |label: &str| {
+        out.shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(t) if t.galley.text() == label => Some(t.visual_bounding_rect()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let panels = cards(&out);
+    let (add_target, add_chat) = (painted("＋ 분석 대상"), painted("＋ 새 대화"));
+    assert_eq!((add_target.len(), add_chat.len()), (1, 1), "{add_target:?} {add_chat:?}");
+    assert!(panels[0].contains_rect(add_target[0]), "{:?} {:?}", panels[0], add_target[0]);
+    assert!(panels[1].contains_rect(add_chat[0]), "{:?} {:?}", panels[1], add_chat[0]);
+    assert!(
+        (add_target[0].center().y - add_chat[0].center().y).abs() < 0.5
+            && (panels[0].right() - add_target[0].right() - (panels[1].right() - add_chat[0].right())).abs() < 0.5,
+        "The two add buttons must sit at the same place of their cards: {add_target:?} {add_chat:?}"
+    );
+    assert!(painted("프로젝트 설정")[0].bottom() < panels[0].top());
 
     // The header checkbox checks the drawn rows only.
     let header_box = out
@@ -594,6 +652,12 @@ fn overview_cards_share_one_height_and_reveal_older_rows_on_request() {
     assert!(has(&out, "더보기 · 3개") && has(&out, "더보기 · 5개") && !has(&out, "접기"));
     assert!(folded_height < expanded_height - 100.0, "{expanded_height} -> {folded_height}");
 
+    // A 1280-wide window showed the five columns under the 62/38 split and
+    // still does with equal cards.
+    f.screen_size = egui::vec2(1280.0, 1600.0);
+    let (out, _) = balanced(&mut f, "1280 wide");
+    assert!(has(&out, "발견") && has(&out, "최근 분석"), "{:?}", Fixture::texts(&out));
+
     // Stacked on a narrow window the cards keep their own heights but the
     // same preview applies.
     f.screen_size = egui::vec2(900.0, 1600.0);
@@ -606,6 +670,13 @@ fn overview_cards_share_one_height_and_reveal_older_rows_on_request() {
         before,
         "Balancing and 더보기 are view state and must not write"
     );
+
+    // The moved button still opens the target screen on its empty
+    // registration form, here from the stacked layout.
+    f.click_visible("＋ 분석 대상");
+    assert_eq!(f.app.section, Section::Targets);
+    assert_eq!(f.app.selected[&Section::Targets].as_deref(), Some(""));
+    assert_eq!(f.app.handle.view().unwrap().generation.snapshot.commit_seq, before);
     f.shutdown();
 }
 

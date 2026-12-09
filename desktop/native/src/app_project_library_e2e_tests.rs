@@ -170,6 +170,226 @@ fn project_library_ux_empty_home_creates_by_name_and_current_selection_does_not_
     f.path = path;
     f.shutdown();
 }
+/// The shared configuration used to be unreachable until a project existed:
+/// the `공통 설정` button was disabled on the project list. It now opens a
+/// profile-owned settings store through the ordinary Open action. The store
+/// must not become a project (list, recent file, project screens), must not
+/// offer project-only controls, and what is saved in it must reach the next
+/// project through the existing common-settings projection.
+#[test]
+fn project_library_ux_shared_settings_open_without_a_project_and_reach_the_next_project() {
+    const BYPASS: &str = "Bypass · 현재 작업 공간의 도구 승인 생략";
+    const WEB_SEARCH: &str = "웹 검색 사용";
+    let ready =
+        |app: &NativeApp| app.pending.is_empty() && app.handle.status().phase == ServicePhase::Ready;
+    let closed =
+        |app: &NativeApp| app.pending.is_empty() && app.handle.status().phase == ServicePhase::Closed;
+    // Draws frames until the general settings form has loaded its values.
+    fn general_settings(f: &mut Fixture) -> Vec<String> {
+        for _ in 0..400 {
+            let texts = Fixture::texts(&f.frame(vec![]));
+            if texts.iter().any(|t| t == WEB_SEARCH)
+                && !texts.iter().any(|t| t == "설정 데이터를 불러오는 중…")
+            {
+                return texts;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("The general settings form did not load: {:?}", f.app.error);
+    }
+    let mut f = named_project();
+    f.screen_size = egui::vec2(1360., 900.);
+    f.app.close();
+    f.until(closed);
+    f.app.recent.clear();
+    f.app.projects.clear();
+    f.app.workspace_name.clear();
+    f.app.project_name_focus = true;
+    std::fs::remove_file(f.app.profile.join("recent-workspaces.json")).unwrap();
+    let out = f.frame(vec![]);
+    assert!(Fixture::texts(&out).iter().any(|t| t == "아직 프로젝트가 없습니다."));
+
+    // No project is open and none is listed: the settings entry still works.
+    f.click_visible("⚙  공통 설정");
+    f.click_visible(Section::Models.label());
+    f.until(ready);
+    assert!(f.app.error.is_none(), "{:?}", f.app.error);
+    let view = f.app.handle.view().unwrap();
+    let store = view.workspace.root.clone();
+    assert_eq!(store, std::fs::canonicalize(f.app.profile.join("settings-project")).unwrap());
+    assert!(f.app.settings_only() && !f.app.project_home);
+    assert_eq!(f.app.section, Section::Models);
+    assert!(view.generation.records("agent_runs").is_empty());
+    // It is storage for the settings screens, not a project.
+    assert!(crate::project_library::read_recent(&f.app.profile).unwrap().is_empty());
+    f.app.refresh_projects();
+    assert!(f.app.projects.iter().all(|item| item.path != store), "{:?}", f.app.projects);
+    let scene = Fixture::texts(&f.frame(vec![]));
+    assert!(
+        scene.iter().any(|t| t == "최근 프로젝트") && scene.iter().any(|t| t == "＋  새 프로젝트"),
+        "The sidebar keeps listing projects next to the settings screens: {scene:?}"
+    );
+    assert!(
+        !scene.iter().any(|t| t.trim() == Section::Targets.label() || t.trim() == Section::Chat.label()),
+        "Project sections must not be offered over the settings store: {scene:?}"
+    );
+
+    let model = configured_profile(&mut f, "Model before any project");
+    // `setup` left the overview selected. A project screen over the settings
+    // store falls back to the project list.
+    f.frame(vec![]);
+    assert!(f.app.project_home && f.app.settings_only());
+    f.app.project_home = false;
+    f.app.section = Section::Targets;
+    let library = Fixture::texts(&f.frame(vec![]));
+    assert!(f.app.project_home, "A project section must not open over the settings store");
+    assert!(library.iter().any(|t| t == "아직 프로젝트가 없습니다."), "{library:?}");
+
+    // The store is already open, so the entry only switches the screen. The
+    // general settings leave out the one value that belongs to a project.
+    let scope = f.app.handle.scope().unwrap();
+    f.click_visible("⚙  공통 설정");
+    f.click_visible(Section::Settings.label());
+    assert_eq!(f.app.handle.scope().unwrap(), scope);
+    assert!(!f.app.project_home);
+    assert_eq!(f.app.section, Section::Settings);
+    let settings = general_settings(&mut f);
+    assert!(!settings.iter().any(|t| t == BYPASS), "{settings:?}");
+
+    // The shared screens keep 추가 관리, whose operations configure them:
+    // the query runs in the settings store through the usual drawer.
+    f.source_query(Section::Models, None, "ui.llmPool", json!({}));
+    assert_eq!(f.app.handle.scope().unwrap(), scope);
+    assert!(f.app.settings_only());
+    f.app.drawer.open = false;
+    // The project list over the settings store has no such operations, and
+    // the menu names no project and offers no Bypass for one.
+    f.click_visible("⋯");
+    f.click_visible("모든 프로젝트");
+    assert!(f.app.project_home && f.app.settings_only());
+    f.click_visible("⋯");
+    let menu = Fixture::texts(&f.frame(vec![]));
+    assert!(menu.iter().any(|t| t == "실행·변경 기록"), "{menu:?}");
+    assert!(
+        !menu.iter().any(|t| t == "추가 관리" || t.starts_with("Bypass") || t == "공통 설정"),
+        "{menu:?}"
+    );
+    f.click_visible("⋯");
+
+    // Creating the first project leaves the settings store without the
+    // project-switch confirmation and receives the saved model.
+    f.click_visible("＋  새 프로젝트");
+    assert!(f.app.project_home);
+    type_name(&mut f, "설정 뒤 첫 프로젝트");
+    f.click_visible("프로젝트 만들기");
+    assert!(f.app.incoming_workspace.is_none(), "Leaving the settings store needs no confirmation");
+    f.until(|app| ready(app) && !app.settings_only());
+    assert!(f.app.error.is_none(), "{:?}", f.app.error);
+    let view = f.app.handle.view().unwrap();
+    let project = view.workspace.root.clone();
+    assert!(project.starts_with(std::fs::canonicalize(f.app.profile.join("projects")).unwrap()));
+    assert!(!f.app.settings_only() && !f.app.project_home);
+    assert_eq!(
+        view.generation.get("llm_profiles", &model).map(|row| row.data["name"].clone()),
+        Some(json!("Model before any project")),
+        "The model saved without a project must be projected into the new project"
+    );
+    assert_eq!(crate::project_library::read_recent(&f.app.profile).unwrap(), vec![project.clone()]);
+    assert!(f.app.projects.iter().all(|item| item.path != store), "{:?}", f.app.projects);
+    // In a project the same form still offers Bypass.
+    select(&mut f, Section::Settings, None);
+    let settings = general_settings(&mut f);
+    assert!(settings.iter().any(|t| t == BYPASS), "{settings:?}");
+
+    // Reopening the settings store finds the existing store and its model.
+    f.app.close();
+    f.until(closed);
+    f.click_visible("⚙  공통 설정");
+    f.click_visible(Section::Models.label());
+    f.until(ready);
+    assert!(f.app.error.is_none(), "{:?}", f.app.error);
+    let view = f.app.handle.view().unwrap();
+    assert_eq!(view.workspace.root, store);
+    assert!(f.app.settings_only());
+    assert!(view.generation.get("llm_profiles", &model).is_some());
+    assert_eq!(crate::project_library::read_recent(&f.app.profile).unwrap(), vec![project]);
+    f.shutdown();
+}
+/// A suspension closes whatever store is open. For a project the app then
+/// offers to reopen it and keeps its form drafts for that reopening. The
+/// settings store is not a project: suspending it must offer nothing to
+/// resume, and opening it after a project was suspended resets the forms, so
+/// the project's later reopening must not claim that drafts were kept.
+#[test]
+fn project_library_ux_suspended_settings_store_is_not_offered_as_an_interrupted_project() {
+    use artex_native_core::lifecycle::PowerNotice;
+    const RESUME: &str = "중단한 프로젝트 다시 열기";
+    let ready =
+        |app: &NativeApp| app.pending.is_empty() && app.handle.status().phase == ServicePhase::Ready;
+    // The notice the power monitor delivers, with a real suspend ticket.
+    fn suspend(f: &mut Fixture) {
+        let ticket = f.app.handle.suspend().unwrap();
+        f.app.power_notice(PowerNotice::Suspend { ticket, fallback: false });
+        f.until(|app| {
+            app.pending.is_empty() && app.handle.status().phase == ServicePhase::Closed
+        });
+        assert!(f.app.error.is_none(), "{:?}", f.app.error);
+        assert!(f.app.handle.view().is_none());
+    }
+    let mut f = named_project();
+    f.screen_size = egui::vec2(1360., 900.);
+    let project = f.app.handle.view().unwrap().workspace.root.clone();
+
+    // Control: a suspended project is offered for reopening, as before.
+    suspend(&mut f);
+    assert!(f.app.suspended);
+    let home = Fixture::texts(&f.frame(vec![]));
+    assert!(home.iter().any(|t| t == RESUME), "{home:?}");
+
+    // The settings are opened instead of the project.
+    f.click_visible("⚙  공통 설정");
+    f.click_visible(Section::Models.label());
+    f.until(ready);
+    assert!(f.app.error.is_none(), "{:?}", f.app.error);
+    assert!(f.app.settings_only());
+    assert!(!f.app.suspended, "The forms were reset, so no project draft is left to keep");
+
+    // Suspending the settings store returns to the project list and offers
+    // no interrupted project.
+    suspend(&mut f);
+    assert!(!f.app.suspended && f.app.project_home);
+    assert!(f.app.settings_store.is_none() && !f.app.settings_only());
+    let home = Fixture::texts(&f.frame(vec![]));
+    assert!(!home.iter().any(|t| t == RESUME), "{home:?}");
+    assert!(home.iter().any(|t| t == "최근 프로젝트"), "{home:?}");
+    assert!(crate::project_library::read_recent(&f.app.profile)
+        .unwrap()
+        .iter()
+        .all(|path| path != &f.app.settings_root()));
+
+    // The settings store opens again after the suspension.
+    f.click_visible("⚙  공통 설정");
+    f.click_visible(Section::Models.label());
+    f.until(ready);
+    assert!(f.app.error.is_none(), "{:?}", f.app.error);
+    assert!(f.app.settings_only() && !f.app.project_home);
+
+    // The project then opens as an ordinary selection: no confirmation and
+    // no claim that drafts from before the suspension were kept.
+    f.app.notices.clear();
+    f.app.refresh_projects();
+    f.app.select_project(project.clone());
+    assert!(f.app.incoming_workspace.is_none());
+    f.until(|app| ready(app) && !app.settings_only());
+    assert!(f.app.error.is_none(), "{:?}", f.app.error);
+    assert_eq!(f.app.handle.view().unwrap().workspace.root, project);
+    assert!(
+        !f.app.notices.iter().any(|n| n.contains("절전 전 초안")),
+        "{:?}",
+        f.app.notices
+    );
+    f.shutdown();
+}
 #[test]
 fn project_library_ux_switch_cancel_preserves_data_common_model_keys_and_readonly_reopen() {
     let model = LocalProvider::new(vec![

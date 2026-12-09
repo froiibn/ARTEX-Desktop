@@ -15,6 +15,8 @@ pub(super) struct WidgetState<'a> {
     pub requests: &'a mut Vec<(String, Value)>,
     pub can_secret: bool,
     pub invalid_secret: bool,
+    /// Set while the settings store is open instead of a project.
+    pub shared_only: bool,
 }
 fn path_key(path: &[String]) -> String {
     serde_json::to_string(path).unwrap()
@@ -789,6 +791,17 @@ pub(super) fn field(
                         continue;
                     }
                     if name == "id" && value.get(name).is_none() {
+                        continue;
+                    }
+                    // Bypass is consent given for one project and is not a
+                    // common setting (`shared_settings::common_key`). In the
+                    // settings store it would switch nothing a project uses,
+                    // so neither its row nor its checkbox is drawn there. A
+                    // loaded value stays in the form data unchanged.
+                    if state.shared_only
+                        && state.collection == "settings"
+                        && name == "approval_bypass"
+                    {
                         continue;
                     }
                     if value.get(name).is_none()

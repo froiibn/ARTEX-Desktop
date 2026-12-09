@@ -7,6 +7,17 @@ mod reference_ui;
 fn shortcut(key: &str) -> String {
     crate::window_chrome::Platform::current().shortcut(key)
 }
+/// Screens behind `공통 설정`. Their records are shared by every project
+/// through the app profile, so they are the only screens the settings store
+/// may show (`NativeApp::open_shared_settings`).
+pub(super) const SHARED_SETTINGS_SECTIONS: [Section; 6] = [
+    Section::Models,
+    Section::Agents,
+    Section::Tools,
+    Section::Mcp,
+    Section::Skills,
+    Section::Settings,
+];
 
 // Keep the project's legal terms available even when the machine is offline.
 const AGPL_LICENSE: &str = include_str!("../../../LICENSE");
@@ -1745,7 +1756,7 @@ impl NativeApp {
                             Section::Settings,
                         ] {
                             if ui.button(section.label()).clicked() {
-                                self.navigate(section);
+                                self.open_shared_settings(section);
                                 ui.close();
                             }
                         }
@@ -2002,7 +2013,8 @@ impl NativeApp {
                         }
                         if ui
                             .add_enabled(
-                                tab == DrawerTab::Activity || view.is_some(),
+                                tab == DrawerTab::Activity
+                                    || (view.is_some() && self.management_available()),
                                 egui::Button::selectable(self.drawer.tab == tab, tab.label()),
                             )
                             .clicked()
@@ -2080,7 +2092,9 @@ impl NativeApp {
                         }
                     }
                     DrawerTab::Management => {
-                        if let Some(view) = &view {
+                        // Over the settings store the project list has no
+                        // operations of its own, like the list with no store.
+                        if let Some(view) = view.as_ref().filter(|_| self.management_available()) {
                             source_submissions.extend(self.source_operations.show_expanded(
                                 ui,
                                 view,

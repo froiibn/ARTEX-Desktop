@@ -10,11 +10,11 @@ Windows 图形兼容性：从 v0.2.0 开始使用 DX12 GPU，并提供 Windows �
 
 同一应用配置下的所有项目共享 LLM 连接、默认模型、常规设置、智能体、工具/MCP 和技能。Bypass 及分析和对话记录按项目保存。旧版设置导入和新项目格式的兼容边界请参阅[更新说明](docs/download-and-run.md)和[共享设置指南](docs/shared-application-settings.md)，目前以韩语提供。
 
-当前版本为 **v0.2.4**，修复标题栏 `☰` 菜单无法打开的缺陷，使项目概览的两张卡片高度一致并通过“更多”查看较早的条目，并在左侧菜单和概览中增加直达综合报告的入口。请参阅[更新与验证范围](docs/release-0.2.4.md)。此前 **339/339** 的结果属于[preview.6固定验收记录](docs/release-preview6.md)，不代表整个新结构已获得稳定版认证。
+当前版本为 **v0.2.5**，无需先创建项目即可打开并保存共享设置（模型、智能体、工具、MCP、技能和应用设置），使项目概览的两张卡片宽度相同、间距一致，并将添加分析目标的按钮移入分析目标卡片。请参阅[更新与验证范围](docs/release-0.2.5.md)。此前 **339/339** 的结果属于[preview.6固定验收记录](docs/release-preview6.md)，不代表整个新结构已获得稳定版认证。
 
 在**分析目标 → 选择目标 → 报告**中查看和导出检查记录、发现项、修复优先级和未验证项目。对话在项目内独立管理。请参阅[新结构说明](docs/project-target-design-20261204.md)，目前以韩语提供。
 
-GitHub：[froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop)。项目目前处于**公开 Windows 构建分发阶段**。Windows `v0.2.4` 版本及其对应源代码已通过 Releases 提供，无需登录即可下载。根据[处理方针](docs/license-policy.md)，不将原版 README 的单独使用限制采纳为本派生项目的附加许可证条件。仓库已于 2026-10-15 转为公开。保存旧开发历史及 `preview.1` 的 GitHub 仓库已删除；GitHub 提供整理后的源码及已验证的 Windows 构建。请参阅[仓库历史说明](docs/repository-history.md)。原版 ARTEX 的作者是 **Autumn-27**。请参阅[原作者、来源与修改说明](ARTEX_NOTICE.zh-CN.md)。
+GitHub：[froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop)。项目目前处于**公开 Windows 构建分发阶段**。Windows `v0.2.5` 版本及其对应源代码已通过 Releases 提供，无需登录即可下载。根据[处理方针](docs/license-policy.md)，不将原版 README 的单独使用限制采纳为本派生项目的附加许可证条件。仓库已于 2026-10-15 转为公开。保存旧开发历史及 `preview.1` 的 GitHub 仓库已删除；GitHub 提供整理后的源码及已验证的 Windows 构建。请参阅[仓库历史说明](docs/repository-history.md)。原版 ARTEX 的作者是 **Autumn-27**。请参阅[原作者、来源与修改说明](ARTEX_NOTICE.zh-CN.md)。
 
 当前开发目标是在单个 Rust 进程中运行的原生桌面应用。原生 UI、对象模型与 SQLite 存储、LLM 服务及工具执行服务都在同一应用内运行。基本界面的运行不需要 Go、Node/npm、WebView 或 PostgreSQL 服务器。Python、Nmap 等外部工具在使用相应功能时仍需单独准备。
 
@@ -59,7 +59,7 @@ GitHub：[froiibn/ARTEX-Desktop](https://github.com/froiibn/ARTEX-Desktop)。项
 
 ## 下载构建版本
 
-在 [Windows x64 v0.2.4](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.4) 的 Assets 中下载 `ARTEX-Desktop-v0.2.4-windows-x64.zip`。完整解压后运行 `ARTEX-Windows-x64/ARTEX.exe`。基本应用运行不需要源码构建工具。同一发布版本还提供对应的源码 ZIP 和 `SHA256SUMS.txt`。
+在 [Windows x64 v0.2.5](https://github.com/froiibn/ARTEX-Desktop/releases/tag/v0.2.5) 的 Assets 中下载 `ARTEX-Desktop-v0.2.5-windows-x64.zip`。完整解压后运行 `ARTEX-Windows-x64/ARTEX.exe`。基本应用运行不需要源码构建工具。同一发布版本还提供对应的源码 ZIP 和 `SHA256SUMS.txt`。
 
 该版本为未签名的 Windows 版本，不包含安装程序或自动更新。目前尚未提供 macOS 和 Linux 可执行文件。请参阅[首次运行指南](docs/download-and-run.md)（韩语）。
 

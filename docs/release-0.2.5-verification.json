@@ -1,0 +1,63 @@
+{
+  "format_version": 1,
+  "version": "0.2.5",
+  "date_kst": "2026-12-09",
+  "source_base_commit": "66a390cf9923504c88767d3fc1e2502473028251",
+  "passed": true,
+  "native_verification_id": "9f13af9c5a8c4445a81f32f29eea1b22",
+  "native_verification_sha256": "401906ddf192dc3fd3650cb582fe915641431073a399182202cb5731180f7962",
+  "verified_source_input_count": 287,
+  "source_input_manifest_sha256": "5243a403ed384c6263dad93c2a0cd60f24413666bb88bf89965c28b7a67d6d07",
+  "suites": {
+    "native-core": {
+      "passed": 45,
+      "failed": 0,
+      "ignored": 0
+    },
+    "native-host": {
+      "passed": 82,
+      "failed": 0,
+      "ignored": 0
+    },
+    "native-ui": {
+      "passed": 326,
+      "failed": 0,
+      "ignored": 2
+    },
+    "shared-regression": {
+      "passed": 504,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "parallel_test_threads": 1,
+  "separate_explicit_environment_tests": {
+    "passed": 2,
+    "failed": 0,
+    "cases": [
+      "loopback notification test/retry/read-only reopen",
+      "real DX12 GPU rejection and OS WARP fallback"
+    ],
+    "log_sha256": "c3e07b3085e3f4b4fc957027fca7fdf634af2e7b9a33dea81ca95cfddebf6e1d"
+  },
+  "release_script_tests": {
+    "passed": 16,
+    "log_sha256": "d1ae8e8bb2eee61010e738bb269c56a142d506806fee706b0b0a4df41ecd60b8"
+  },
+  "actual_window": {
+    "orderly_shutdown": true,
+    "exit_code": 0,
+    "rendered_section_count": 24,
+    "second_launch_handoff_verified": true,
+    "executable_and_window_icons_verified": true,
+    "auto_and_software_home_and_project_verified": true
+  },
+  "distribution_proof": "Pre-package source verification. package.ps1 and create-release.py require additional passing evidence and bind the final clean commit, optimized executable, source archive, notices and checksums in BUILD-INFO.json.",
+  "limits": [
+    "Windows x64 GNU isolated fixtures and this host GPU/WARP only",
+    "No physical macOS/Arch, every VM, commercial model or arbitrary external-tool qualification",
+    "Suite counts describe executions; shared host tests also occur in the native-host suite.",
+    "Saving a model without a project and finding it in the first project, and the handling of a suspend while only shared settings are open, are covered by layer tests, not by an actual-window observation; no text was typed in an actual window.",
+    "The connection check against a real provider, management commands in the settings-only store other than the model-pool status query, and a real OS sleep were not exercised."
+  ]
+}

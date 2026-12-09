@@ -342,6 +342,7 @@ fn field(
         requests,
         can_secret: allowed.contains("native.secret.set"),
         invalid_secret: false,
+        shared_only: false,
     };
     let def = schema::resolve(&schema::method("ui.saveLLMProfile")["properties"]["p"]);
     let group = json!({"type":"object","properties":{key:def["properties"][key]},"required":def["required"]});

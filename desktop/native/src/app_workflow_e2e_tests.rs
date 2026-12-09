@@ -73,6 +73,8 @@ impl Fixture {
             recent: Vec::new(),
             projects: Vec::new(),
             project_home: false,
+            settings_store: None,
+            settings_section: None,
             project_name_focus: false,
             project_open_read_only: false,
             profile,

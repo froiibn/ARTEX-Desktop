@@ -60,6 +60,20 @@ const MORE_ROWS: usize = 10;
 const REPORT_COUNTER: &str = "보고서";
 /// Height floor of the two cards, as before they were balanced.
 const CARD_MIN_HEIGHT: f32 = 300.0;
+/// Room added between two overview panels. The layout's own row spacing comes
+/// on top of it, and `panel_gap` is the distance that is actually visible.
+const PANEL_SPACE: f32 = 16.0;
+/// Narrowest address column of the five-column target table. Below it the
+/// table drops the finding-count and last-analysis columns, which stay on the
+/// target itself, instead of truncating every address. The rule used to be a
+/// card width of 550 under the 62/38 split; with two equal cards this value
+/// keeps the five columns down to about the same page width as before.
+const TARGET_NAME_MIN: f32 = 120.0;
+
+/// Visible distance between two overview panels, vertical or horizontal.
+fn panel_gap(ui: &egui::Ui) -> f32 {
+    PANEL_SPACE + ui.spacing().item_spacing.y
+}
 
 /// How many of `total` rows a card draws once `extra` rows were revealed.
 fn shown_rows(total: usize, preview: usize, extra: usize) -> usize {
@@ -144,12 +158,6 @@ impl ProjectUi {
             theme::icon(ui, Icon::Workspace, 30.0);
             ui.label(crate::theme::strong_text(ui, title, crate::theme::TEXT_PAGE));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::primary_button(ui, "＋ 분석 대상").clicked() {
-                    effects.push(Effect::Select {
-                        section: Section::Targets,
-                        id: String::new(),
-                    });
-                }
                 if theme::secondary_button(ui, "프로젝트 설정").clicked() {
                     effects.push(Effect::Select {
                         section: Section::Settings,
@@ -241,9 +249,13 @@ impl ProjectUi {
         ui.add_space(20.0);
         let width = ui.available_width();
         if width >= 860.0 {
-            // The reference uses a 62/38 split, not two equal dashboard cards.
-            let left = (width - ui.spacing().item_spacing.x) * 0.62;
-            let right = width - ui.spacing().item_spacing.x - left;
+            // Two cards of one size (user decision 2026-12-09, replacing the
+            // reference's 62/38 split), separated by the same distance that
+            // separates them from the run panel below. A horizontal layout
+            // spaces by `item_spacing.x`, which is narrower than that
+            // distance, so the difference is added between the cards.
+            let gap = panel_gap(ui);
+            let card = (width - gap) / 2.0;
             // Side by side the two cards end on one line. egui lays a card
             // out before it knows its neighbour's height, so each card
             // reports what its content needed and the taller value applies
@@ -252,12 +264,13 @@ impl ProjectUi {
             let mut needed = [0.0_f32; 2];
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(
-                    egui::vec2(left, 0.0),
+                    egui::vec2(card, 0.0),
                     Layout::top_down(Align::Min),
                     |ui| needed[0] = self.overview_target_table(ui, s, epoch, shared, effects),
                 );
+                ui.add_space((gap - ui.spacing().item_spacing.x).max(0.0));
                 ui.allocate_ui_with_layout(
-                    egui::vec2(right, 0.0),
+                    egui::vec2(card, 0.0),
                     Layout::top_down(Align::Min),
                     |ui| needed[1] = self.overview_recent(ui, s, shared, effects),
                 );
@@ -271,10 +284,10 @@ impl ProjectUi {
             // Stacked cards keep their own heights.
             self.overview_card_height = 0.0;
             self.overview_target_table(ui, s, epoch, 0.0, effects);
-            ui.add_space(16.0);
+            ui.add_space(PANEL_SPACE);
             self.overview_recent(ui, s, 0.0, effects);
         }
-        ui.add_space(16.0);
+        ui.add_space(PANEL_SPACE);
         Self::overview_execution(ui, s, epoch, self.read_only || self.pending, effects);
     }
     /// Returns the height the card content needed; see `finish_card`.
@@ -289,7 +302,18 @@ impl ProjectUi {
         let width = ui.available_width();
         theme::surface_frame(ui.style()).show(ui, |ui| {
             ui.set_width((width - 34.0).max(1.0));
-            theme::panel_header(ui, "분석 대상", Icon::Target, |_| {});
+            // The add button sits in the card it adds to, like `＋ 새 대화`
+            // in the conversation card (user decision 2026-12-09; it used to
+            // be in the page header). Same effect as before: the target
+            // screen opens on its empty registration form.
+            theme::panel_header(ui, "분석 대상", Icon::Target, |ui| {
+                if theme::primary_button(ui, "＋ 분석 대상").clicked() {
+                    effects.push(Effect::Select {
+                        section: Section::Targets,
+                        id: String::new(),
+                    });
+                }
+            });
             theme::outlined_input(ui, &mut self.overview_query, "대상 검색 (도메인 또는 IP)");
             ui.add_space(8.0);
             let query = self.overview_query.to_lowercase();
@@ -320,10 +344,12 @@ impl ProjectUi {
                 &targets[..shown_rows(targets.len(), TARGET_PREVIEW_ROWS, self.overview_target_extra)];
             self.overview_checks
                 .retain(|id| s.get("analysis_targets", id).is_some_and(enabled));
-            let narrow = ui.available_width() < 550.0;
             // egui's textless checkbox reserves a square of interact_size.y;
             // a narrower cell clips the idle outline at its right edge.
             let checkbox_width = ui.spacing().interact_size.y;
+            // What the address column gets next to the other four columns.
+            let wide_name = ui.available_width() - checkbox_width - 92.0 - 44.0 - 112.0 - 32.0;
+            let narrow = wide_name < TARGET_NAME_MIN;
             let widths = if narrow {
                 vec![
                     checkbox_width,
@@ -333,7 +359,7 @@ impl ProjectUi {
             } else {
                 vec![
                     checkbox_width,
-                    (ui.available_width() - checkbox_width - 92.0 - 44.0 - 112.0 - 32.0).max(40.0),
+                    wide_name,
                     92.0,
                     44.0,
                     112.0,
